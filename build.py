@@ -109,6 +109,8 @@ FILTERS = """
 <div id="grid" class="grid"></div><nav id="more" class="more" aria-label="Halaman hasil"></nav>
 """
 
+OTHER_REPOS = [('52shuku-arsip', 'Arsip 52shuku'), ('analisis-teknikal', 'Analisis Teknikal'), ('arsipgrokbot', 'Arsip Grok Bot'), ('baihe-arsip', 'Koleksi Baihe'), ('baihe-book', 'Pustaka Baihe (52shuku)'), ('baihe-new-book', 'Baihe New Book'), ('grokbotarsip', 'Grokbot Arsip')]
+
 def main():
     recs,extra,new=S.load_all()
     items,live=P.shuku52_items()
@@ -338,6 +340,7 @@ def main():
     dump("data/manifest.json",{"n":len(books),"chunks":chunks,"shelves":shelves,"updated":updated,"vip_known":vip_known,"authors":len(authors),"v":version})
 
     pages=[]
+    other_repos="".join('<a href="https://charlesskidd.github.io/'+quote(n,safe="")+'" target="_blank" rel="noopener noreferrer">'+E(label)+'</a>' for n,label in OTHER_REPOS)
     def page(path,title,body,mode,active,**cfg):
         root="../" if "/" in path else ""
         nav=[("index.html","Beranda","home"),("semua.html","Semua Novel","all"),("genre.html","Rak Genre","genres"),("penulis.html","Penulis Favorit","authors")]
@@ -358,7 +361,8 @@ def main():
 <footer><div class="wrap"><div class="footgrid"><div><a class="brand" href="{root}index.html"><span class="logo" aria-hidden="true">GL</span><span>Rak JJWXC <em>GL</em></span></a>
 <p>Sumber data: <a href="https://www.jjwxc.net/" target="_blank" rel="noopener noreferrer">JJWXC</a> dan <a href="https://www.52shuku.net/gl/" target="_blank" rel="noopener noreferrer">52shuku</a> (pemeriksaan duplikat).</p>
 <p>Terakhir diperbarui: {updated}<br>{F(len(books))} novel GL · metadata dan sinopsis</p></div>
-<div><h2>Rak pilihan</h2><div class="footlinks">{quick}</div></div></div>
+<div><h2>Rak pilihan</h2><div class="footlinks">{quick}</div></div>
+<nav aria-label="Repo lain" style="grid-column:1/-1;border-top:1px solid #e5ecef;padding-top:20px"><h2>Repo lain</h2><div class="footlinks" style="margin-top:12px">{other_repos}</div></nav></div>
 <div class="footbottom"><span>Arsip pribadi novel GL / 百合.</span><a href="#main">Kembali ke atas ↑</a></div></div></footer>
 <dialog id="dlg" aria-labelledby="dlg-title"><button class="dlg-x" id="dlg-x" aria-label="Tutup sinopsis">×</button><div id="dlg-body"></div></dialog>
 <script>window.SITE={config};</script><script src="{root}assets/app.js?v={version}"></script></body></html>
