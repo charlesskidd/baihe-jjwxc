@@ -229,3 +229,33 @@ h1,h1 *,h2,h2 *,h3,h3 *,h4,h4 *{font-style:normal}
 .author-directory .author-row{height:100%;box-sizing:border-box;color:inherit;text-decoration:none}
 
 .s52-result{margin:18px 0}.s52-card{padding:16px 18px;background:#f0fdfa;border:1px solid #b7ded7;border-left:4px solid #0f766e;border-radius:14px;color:#173f3a;margin-bottom:14px;overflow-wrap:anywhere}.s52-title{margin:0;line-height:1.65}.s52-title b{color:#0f5f57}.s52-heading{font-size:1.15rem;margin:22px 0 12px}
+
+/* Author comparison: JJWXC and 52shuku */
+.author-source-summary{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0 0}
+.author-pill{display:inline-flex;align-items:center;padding:9px 16px;border-radius:999px;background:#0f766e;color:#fff;font-size:14px;border:1px solid #0f766e}
+.author-pill.secondary{background:#eff6f5;color:#155e59;border-color:#b7d8d2}
+.author-source-tabs{display:flex;gap:8px;margin:0 0 18px;border-bottom:1px solid var(--line)}
+.author-source-tabs button{flex:1;padding:11px 12px;border:0;border-bottom:3px solid transparent;background:transparent;color:var(--muted);font-weight:650;font-size:14px}
+.author-source-tabs button[aria-selected="true"]{color:#0f766e;border-bottom-color:#0f766e;background:#f0fdfa}
+.author-source-tabs button[aria-selected="false"]{background:transparent}
+.s52-count{color:#275f58;font-weight:600;white-space:nowrap}
+.s52-work-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:12px;align-items:stretch}
+.s52-work{display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-width:0;padding:16px;background:#fff;border:1px solid var(--line);border-top:3px solid #7ba9a1;border-radius:14px;overflow-wrap:anywhere}
+.s52-work h3{margin:0;font-size:16px;line-height:1.35}
+.s52-work p{margin:0;color:var(--muted);font-size:13px;flex:1;width:100%}
+.s52-work .readlink{margin-top:6px;color:#0f766e;font-weight:650;font-size:13px}
+.s52-badge{display:inline-block;background:#e9f3ef;color:#275f58;border-radius:999px;padding:2px 8px;font-size:11px;font-weight:700}
+#author-s52>h2{font-size:21px}
+#author-source-grid.active[data-source="jj"] #author-s52{display:none!important}
+#author-source-grid.active[data-source="s52"] #author-books{display:none!important}
+@media(min-width:1000px){
+ .author-source-tabs{display:none!important}
+ #author-source-grid.active,#author-source-grid.active[data-source="jj"],#author-source-grid.active[data-source="s52"]{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:24px;align-items:start}
+ #author-source-grid.active[data-source] #author-s52:not([hidden]),#author-source-grid.active[data-source] #author-books:not([hidden]){display:block!important}
+ #author-s52{background:#f8fbfa;border:1px solid var(--line);border-radius:16px;padding:16px}
+ #author-s52 .s52-work-grid{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:999px){
+ .author-source-summary{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+ .author-pill{justify-content:center;text-align:center;padding:9px 8px;font-size:13px;border-radius:12px}
+}

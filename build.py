@@ -177,7 +177,8 @@ def build_s52(books,aa):
     for pos,b in enumerate(books):
         name=aa[b[3]][1]
         exact[name].add(pos//CHUNK);normalized[norm(name)].add(pos//CHUNK)
-    authors=[];aidx={};lookup={}
+        authors=[];aidx={};lookup={}
+    by_author={};prefix="https://www.52shuku.net/gl/"
     for it in items:
         title=str(it.get("title") or "").strip()
         author=str(it.get("author") or "").strip()
@@ -203,7 +204,30 @@ def build_s52(books,aa):
         ti=by_url.get(s) or by_title.get(S.nz(title))
         if ti:row.append(ti)
         lookup[s]=row
+        url=str(it.get("url") or "")
+        work={"title":title,"url":url}
+        if ti:work["title_id"]=ti
+        by_author.setdefault(author,[]).append([title,url[len(prefix):] if url.startswith(prefix) else url]+([ti] if ti else []))
+    def n1(s):return re.sub(r"\s+","",unicodedata.normalize("NFKC",str(s or "")).lower())
+    def n2(s):return "".join(c for c in n1(s) if c!="_" and not c.isspace() and unicodedata.category(c)[0] not in ("P","S"))
+    lookups=[collections.defaultdict(list) for _ in range(3)]
+    for i,a in enumerate(aa):
+        name=str(a[1] or "")
+        for d,k in zip(lookups,(name,n1(name),n2(name))):d[k].append(i)
+    linked=collections.defaultdict(list)
+    for name in by_author:
+        if not name:continue
+        for d,k in zip(lookups,(name,n1(name),n2(name))):
+            if not k:continue
+            if d.get(k):
+                for i in d[k]:linked[i].append(name)
+                break
+    for i,a in enumerate(aa):
+        names=linked.get(i,[])
+        a.append(sum(len(by_author[x]) for x in names))
+        if names and names!=[a[1]]:a.append(names)
     dump("assets/s52.json",{"a":authors,"n":lookup})
+    dump("assets/s52_authors.json",by_author)
 
 def main():
     recs,extra,new=S.load_all()
@@ -533,11 +557,11 @@ def main():
         pages0=info["pages"]
         aa[i].extend([author_display(authors[i]["a"]),min(pages0) if pages0 else 0,max(pages0) if pages0 else 0,
                       [t0 for t0,_ in info["tags"].most_common(3)]])
+    build_s52(books,aa)
     dump("data/authors.json",aa)
     dump("data/tags.json",tagdata)
-    build_s52(books,aa)
     version=hashlib.sha256((json.dumps([books,tagdata,aa],ensure_ascii=False,separators=(",",":"))+
-        "".join(open(SITE+"/assets/"+f,encoding="utf-8").read() for f in ["app.js","style.css","s52.json"] if os.path.exists(SITE+"/assets/"+f))).encode()).hexdigest()[:12]
+        "".join(open(SITE+"/assets/"+f,encoding="utf-8").read() for f in ["app.js","style.css","s52.json","s52_authors.json"] if os.path.exists(SITE+"/assets/"+f))).encode()).hexdigest()[:12]
     dump("data/manifest.json",{"n":len(books),"chunks":chunks,"shelves":shelves,"updated":updated,"vip_known":vip_known,"authors":len(authors),"v":version})
 
     pages=[]
@@ -637,7 +661,7 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
     eligible_authors=[a0 for a0 in aa if a0[2]>=2]
     body=f'<div class="pagehead author-intro"><p class="crumb" id="author-back"><a href="index.html">← Beranda</a></p><h1 id="author-title">Penulis Favorit</h1><p class="lead" id="author-lead">Penulis dengan 2 novel GL atau lebih. Pilih penulis untuk membuka rak mini berisi sampul buku, sinopsis lengkap, Kocok Sampul, dan Bandingkan.</p><div class="author-stats" id="author-stats"><div><b>{F(len(eligible_authors))}</b><span>penulis</span></div><div><b>{F(sum(a0[2] for a0 in eligible_authors))}</b><span>novel di etalase</span></div><div><b>{F(len(books))}</b><span>novel dalam koleksi</span></div></div></div>'
     body+='<section id="author-list-section"><div class="author-searchbox"><span aria-hidden="true">⌕</span><input id="aq" type="search" aria-label="Cari penulis" placeholder="Cari penulis, genre, atau tempel tautan 52shuku…"><button type="button" id="aq-clear">Hapus</button></div><div class="author-sort"><span class="chiplabel">URUTAN</span><button type="button" class="chip on" data-asort="2" aria-pressed="true">Terbanyak Karyanya</button><button type="button" class="chip" data-asort="3" aria-pressed="false">Terbanyak Disukai</button></div><p id="author-info" role="status"></p><ol id="authors" class="author-directory"></ol><div id="author-more" class="more"></div></section>'
-    body+='<section id="author-books" hidden>'+filters+'</section>'
+    body+='<div id="author-source-tabs" class="author-source-tabs" role="tablist" aria-label="Sumber novel" hidden><button type="button" role="tab" id="tab-jj" aria-controls="author-books" aria-selected="true">Di JJWXC</button><button type="button" role="tab" id="tab-s52" aria-controls="author-s52" aria-selected="false">Di 52shuku</button></div><div id="author-source-grid"><section id="author-books" hidden>'+filters+'</section><section id="author-s52" aria-labelledby="tab-s52" hidden></section></div>'
     page("penulis.html","Penulis Favorit · Rak JJWXC GL",body,"authors","authors")
     write("robots.txt","User-agent: *\nDisallow: /\n")
 
