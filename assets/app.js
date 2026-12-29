@@ -1,0 +1,471 @@
+(function(){
+"use strict";
+const S=window.SITE||{},R=S.root||"";
+const $=id=>document.getElementById(id);
+const fmt=n=>Number(n||0).toLocaleString("id-ID");
+const norm=s=>String(s==null?"":s).normalize("NFKC").toLowerCase().trim();
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const cache=new Map();
+function get(u){
+ if(!cache.has(u)) cache.set(u,fetch(R+u+"?v="+encodeURIComponent(S.v||""),{cache:"no-cache"}).then(r=>{if(!r.ok)throw new Error(u+" ("+r.status+")");return r.json();}).catch(e=>{cache.delete(u);throw e;}));
+ return cache.get(u);
+}
+async function loadFiles(files){
+ const out=new Array(files.length);let next=0,done=0;
+ await Promise.all(Array.from({length:Math.min(6,files.length)},async()=>{
+  while(next<files.length){const i=next++;out[i]=await get(files[i]);done++;
+   if($("info"))$("info").textContent="Memuat koleksi… "+done+"/"+files.length;}
+ }));
+ return out.flat();
+}
+let A=[],T=[],G=[],M=null;
+const colors=[["#234f49","#dce8d6"],["#713e52","#f2dce0"],["#3e4c72","#e0e3f0"],["#855536","#f5e4ca"],["#5a456f","#e9dff0"],["#3d5c6b","#dce9ed"]];
+function hash(s){let h=0;for(const c of String(s))h=(h*31+c.charCodeAt(0))>>>0;return h;}
+const link=b=>"https://m.jjwxc.net/book2/"+encodeURIComponent(b[0])+"/1";
+const authorURL=a=>R+"penulis.html?a="+encodeURIComponent(A[a][0]);
+const words=n=>n>=1000000?(n/1000000).toLocaleString("id-ID",{maximumFractionDigits:1})+" juta":n>=1000?Math.round(n/1000).toLocaleString("id-ID")+" ribu":fmt(n);
+function vip(b){return b[11]===1?"vip":b[11]===0?"free":"unknown";}
+function vipBadge(b){const v=vip(b);return '<span class="badge '+v+'">'+(v==="vip"?"Ada bab VIP":v==="free"?"Semua gratis":"VIP belum diketahui")+'</span>';}
+function shelfHits(list){return list.map(i=>[G[i],i]);}
+function matchAlias(q,arr){
+ q=norm(q);if(!q)return false;
+ return arr.some(v=>{v=norm(v);if(v===q)return true;if(q.length<3)return false;
+ return v.startsWith(q)||v.split(/[\s,&/()·-]+/).some(w=>w.startsWith(q));});
+}
+function tagLabel(i){const t=T[i];return t?(t[1]||(/[\u3400-\u9fff]/.test(t[0])?"Tag sedang diterjemahkan":t[0])):"";}
+let visible=new Map();
+function displayTitle(b){return b[2]&&!/[\u3400-\u9fff]/.test(b[2])?b[2]:"Judul sedang diterjemahkan";}
+function pageCount(b){return b[22]!=null?Number(b[22])||0:(b[4]?Math.max(1,Math.round(b[4]/3000)):0);}
+function card(b,rank){
+ visible.set(b[0],b);
+ const a=A[b[3]],title=displayTitle(b);
+ const cv=/^https?:\/\//i.test(b[21]||"")?b[21]:"";
+ const chosen=CMP.some(c=>c.b[0]===b[0]);
+ return '<article class="book buku" data-id="'+esc(b[0])+'">'+
+ '<button class="sampul sampul-jj '+(cv?"sampul-jj-foto":"sampul-jj-teks")+'" type="button" data-open="'+esc(b[0])+'" aria-label="Buka sinopsis '+esc(title)+'">'+
+ (cv?'<img src="'+esc(cv)+'" alt="" loading="lazy" referrerpolicy="no-referrer">':'')+
+ '<span class="kartu-teks"><span class="kartu-judul">'+esc(title)+'</span>'+
+ '<span class="kartu-zh" lang="zh">'+esc(b[1])+'</span>'+
+ '<span class="kartu-penulis">'+esc(a?a[1]:"Penulis tidak tercatat")+'</span>'+
+ '<span class="kartu-meta">'+fmt(pageCount(b))+' hal. · '+esc(b[6]||"")+'</span></span></button>'+
+ '<div class="buku-aksi"><button type="button" class="cmpbtn '+(chosen?"on":"")+'" data-cmp="'+esc(b[0])+'" aria-pressed="'+chosen+'" aria-label="Bandingkan '+esc(title)+'">'+(chosen?"✓ Dipilih":"⇄ Banding")+'</button>'+
+ '<a class="readlink" href="'+link(b)+'" target="_blank" rel="noopener noreferrer">Baca ↗</a></div></article>';
+}
+function coverFailed(img){
+ if(!(img instanceof HTMLImageElement))return;
+ const el=img.closest(".sampul-jj");if(!el)return;
+ img.remove();el.classList.remove("sampul-jj-foto");el.classList.add("sampul-jj-teks");
+}
+document.addEventListener("error",e=>coverFailed(e.target),true);
+
+let CMP=[];
+try{const saved=JSON.parse(localStorage.getItem("jjwxc-gl-compare")||"[]");if(Array.isArray(saved))CMP=saved.filter(c=>c&&c.b&&/^\d+$/.test(c.b[0])).slice(0,2);}catch(e){}
+const tray=document.createElement("aside");tray.id="compare-tray";tray.setAttribute("aria-label","Novel untuk dibandingkan");tray.hidden=true;
+document.body.appendChild(tray);
+const cmpDialog=document.createElement("dialog");cmpDialog.id="compare-dialog";cmpDialog.setAttribute("aria-labelledby","compare-title");
+document.body.appendChild(cmpDialog);
+const toast=document.createElement("div");toast.id="toast";toast.setAttribute("role","status");document.body.appendChild(toast);
+let toastTimer;
+function notify(msg){toast.textContent=msg;toast.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove("show"),3000);}
+function saveCompare(){try{localStorage.setItem("jjwxc-gl-compare",JSON.stringify(CMP));}catch(e){}drawCompare();}
+function drawCompare(){
+ document.querySelectorAll("[data-cmp]").forEach(btn=>{
+  const on=CMP.some(c=>c.b[0]===btn.dataset.cmp);
+  btn.classList.toggle("on",on);btn.setAttribute("aria-pressed",String(on));btn.textContent=on?"✓ Dipilih":"⇄ Banding";
+ });
+ tray.hidden=!CMP.length;document.body.classList.toggle("has-compare",!!CMP.length);
+ tray.innerHTML='<div class="tray-books">'+CMP.map(c=>'<button type="button" class="tray-book" data-cmp-remove="'+esc(c.b[0])+'" aria-label="Hapus '+esc(c.b[1])+' dari perbandingan"><span>'+esc(displayTitle(c.b))+'</span>×</button>').join("")+'</div>'+
+ '<div class="tray-actions"><span class="small">'+CMP.length+'/2 dipilih</span><button type="button" class="btn primary smallbtn" id="compare-open" '+(CMP.length===2?"":"disabled")+'>Bandingkan</button><button type="button" class="textbtn" id="compare-clear">Hapus</button></div>';
+}
+let compareSequence=0;
+async function showCompare(){
+ if(CMP.length!==2)return;
+ const seq=++compareSequence, pair=CMP.slice();
+ if($("dlg").open)$("dlg").close();
+ cmpDialog.innerHTML='<button type="button" class="dlg-x" id="compare-close" aria-label="Tutup perbandingan">×</button><h2 id="compare-title">Bandingkan Novel</h2><div class="compare-grid">'+
+ pair.map((c,i)=>{
+  const b=c.b;
+  const stats=[
+   ["Favorit",fmt(b[8])],["Skor",fmt(b[9])],["Bab",b[5]?fmt(b[5]):"Belum diketahui"],
+   ["Karakter",fmt(b[4])],["Perkiraan halaman",pageCount(b)?"~"+fmt(pageCount(b)):"—"],
+   ["Status",b[6]||"—"],["Akses",b[11]===1?"Ada bab VIP ("+fmt(b[12])+")":b[11]===0?"Semua gratis":"VIP belum diketahui"],
+   ["Latar",b[15]||"—"],["Rating kategori",b[16]||"—"]
+  ];
+  stats[8][0]="Kategori";
+  if(b[18])stats.push(["Tanggal terbit",b[18].slice(0,10)]);
+  return '<section class="compare-col"><h3><span>'+esc(displayTitle(b))+'</span></h3>'+
+   '<p class="translation" lang="zh">'+esc(b[1])+'</p>'+
+   '<a class="byline" href="'+R+'penulis.html?a='+encodeURIComponent(c.ak)+'">'+esc(c.a)+'</a>'+
+   '<dl>'+stats.map(([k,v])=>'<div><dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd></div>').join("")+'</dl>'+
+   '<h4>Tag</h4><p class="small">'+(c.tags||[]).map(esc).join(" · ")+'</p>'+
+   '<a class="btn primary" href="'+link(b)+'" target="_blank" rel="noopener noreferrer">Baca di JJWXC ↗</a>'+
+   '<h4>Sinopsis</h4><div class="syn compare-syn" id="compare-syn-'+i+'">Memuat…</div></section>';
+ }).join("")+'</div>';
+ if(!cmpDialog.open)cmpDialog.showModal();
+ $("compare-close").onclick=()=>cmpDialog.close();
+ await Promise.all(pair.map(async(c,i)=>{
+  let txt="Sinopsis tidak tersedia.";
+  try{const d=(await get("data/detail/"+String(c.b[14]).padStart(4,"0")+".json"))[c.b[0]]||{};txt=d.i||d.z||txt;}catch(e){txt="Sinopsis gagal dimuat.";}
+  if(seq===compareSequence)$("compare-syn-"+i).textContent=txt;
+ }));
+}
+cmpDialog.addEventListener("click",e=>{if(e.target===cmpDialog)cmpDialog.close();});
+document.addEventListener("click",e=>{
+ const b=e.target.closest("[data-cmp]");
+ if(b){
+  const id=b.dataset.cmp,book=visible.get(id);if(!book)return;
+  if(CMP.some(c=>c.b[0]===id))CMP=CMP.filter(c=>c.b[0]!==id);
+  else if(CMP.length>=2){notify("Sudah ada 2 novel. Hapus salah satu untuk memilih novel lain.");return;}
+  else CMP.push({b:book,a:A[book[3]][1],ak:A[book[3]][0],tags:book[7].map(t=>T[t][1]||T[t][0])});
+  saveCompare();
+  if(CMP.length===2)showCompare();
+  return;
+ }
+ const rm=e.target.closest("[data-cmp-remove]");
+ if(rm){CMP=CMP.filter(c=>c.b[0]!==rm.dataset.cmpRemove);saveCompare();}
+ if(e.target.closest("#compare-open"))showCompare();
+ if(e.target.closest("#compare-clear")){CMP=[];saveCompare();}
+});
+window.addEventListener("storage",e=>{
+ if(e.key==="jjwxc-gl-compare"){try{CMP=JSON.parse(e.newValue||"[]").slice(0,2);drawCompare();}catch(_){}}
+});
+drawCompare();
+
+let randomContext=null;
+function pickRandom(books,previous){
+ if(!books.length)return null;
+ if(books.length>1&&previous){
+  let b;do{b=books[Math.floor(Math.random()*books.length)];}while(b[0]===previous);return b;
+ }
+ return books[Math.floor(Math.random()*books.length)];
+}
+function randomOpen(books,previous){
+ const b=pickRandom(books,previous);if(!b)return;
+ randomContext={books,id:b[0]};
+ visible.set(b[0],b);
+ openDetail(b[0],true);
+}
+
+let detailSequence=0;
+const headerInput=$("header-q");
+if(headerInput){
+ const wrap=document.createElement("span");wrap.className="clearwrap";
+ headerInput.parentNode.insertBefore(wrap,headerInput);wrap.appendChild(headerInput);
+ const clear=document.createElement("button");clear.type="button";clear.className="clear";clear.textContent="×";clear.setAttribute("aria-label","Hapus pencarian");
+ wrap.appendChild(clear);
+ const refresh=()=>{clear.hidden=!headerInput.value;};
+ headerInput.addEventListener("input",refresh);
+ clear.onclick=()=>{headerInput.value="";refresh();headerInput.focus();};
+ refresh();
+}
+async function openDetail(id,isRandom=false,record=null){
+ const b=record||visible.get(id)||(randomContext&&randomContext.books.find(x=>x[0]===id));if(!b)return;
+ const randomN=isRandom&&randomContext?randomContext.books.length:0;
+ if(record)visible.set(id,record);
+
+ const seq=++detailSequence,dlg=$("dlg"),body=$("dlg-body");
+ body.innerHTML='<h2 id="dlg-title">'+esc(displayTitle(b))+'</h2><p>Memuat sinopsis…</p>';
+ if(!dlg.open)dlg.showModal();
+ let d={},failed=false;
+ try{d=(await get("data/detail/"+String(b[14]).padStart(4,"0")+".json"))[id]||{};}catch(e){failed=true;}
+ if(seq!==detailSequence)return;
+ const v=vip(b);
+ const vt=v==="vip"?"Ada bab VIP berbayar · "+fmt(b[12])+" bab VIP · "+fmt(b[13])+" bab gratis":v==="free"?"Semua bab gratis":"Status VIP belum diketahui";
+ body.innerHTML=(randomN?'<div class="random-banner"><span>Pilihan acak dari '+fmt(randomN)+' judul</span><button type="button" class="btn smallbtn" id="random-again">⤨ Kocok lagi</button></div>':'')+
+ '<p class="kicker">NOVEL GL</p><h2 id="dlg-title">'+esc(displayTitle(b))+'</h2>'+
+ '<p class="lead" lang="zh">'+esc(b[1])+'</p>'+
+ '<p class="byline"><a href="'+esc(authorURL(b[3]))+'">'+esc(A[b[3]][1])+'</a></p>'+
+ '<div class="detail-stats"><div><b>'+fmt(b[8])+'</b><span>Favorit</span></div><div><b>'+(b[5]?fmt(b[5]):"—")+'</b><span>Bab</span></div><div><b>'+fmt(b[4])+'</b><span>Karakter</span></div><div><b>'+(b[4]?"~"+fmt(Math.round(b[4]/3000)):"—")+'</b><span>Halaman</span></div></div>'+
+ '<p class="detail-meta">'+[b[6],b[15],b[16],d.v,"Skor "+fmt(b[9])].filter(Boolean).map(esc).join(" · ")+'</p>'+
+ '<p><span class="badge '+v+'">'+esc(vt)+'</span></p>'+
+ '<div class="tags detail-tags">'+b[7].map(t=>'<a href="'+R+'semua.html?tag='+encodeURIComponent(T[t][0])+'">'+esc(tagLabel(t))+'</a>').join("")+'</div>'+
+ '<h3 class="syn-title">Sinopsis</h3>'+
+ (d.o?'<p class="oneline">'+esc(d.o)+'</p>':'')+
+ '<div class="syn" '+(!d.i&&d.z?'lang="zh"':'')+'>'+esc(d.i||d.z||(failed?"Sinopsis gagal dimuat. Tutup dan coba lagi.":"Sinopsis tidak tersedia."))+'</div>'+
+ (d.z&&d.i?'<details class="translated"><summary>Baca sinopsis asli</summary><div class="syn" lang="zh">'+esc(d.z)+'</div></details>':'')+
+ '<div class="detail-actions"><a class="btn primary detail-link" target="_blank" rel="noopener noreferrer" href="'+link(b)+'">Baca di JJWXC Mobile ↗</a><button type="button" class="btn cmpbtn '+(CMP.some(c=>c.b[0]===b[0])?"on":"")+'" data-cmp="'+esc(b[0])+'">'+(CMP.some(c=>c.b[0]===b[0])?"✓ Dipilih":"⇄ Banding")+'</button></div>';
+ if(randomN)$("random-again").onclick=()=>randomOpen(randomContext.books,randomContext.id);
+}
+document.addEventListener("click",e=>{const el=e.target.closest("[data-open]");if(el)openDetail(el.dataset.open);});
+$("dlg-x").addEventListener("click",()=>$("dlg").close());
+$("dlg").addEventListener("click",e=>{if(e.target===$("dlg"))$("dlg").close();});
+
+function inRange(v,spec){
+ if(!spec)return true;
+ if(spec==="unknown")return !v;
+ if(!v)return false;
+ const [a,b]=spec.split("-");
+ return (!a||v>=+a)&&(!b||v<=+b);
+}
+async function catalog(books){
+ const params=new URLSearchParams(location.search);
+ const fields={vip:"f-vip",chap:"f-chap",words:"f-words",pages:"f-pages",status:"f-status",genre:"f-genre",sort:"f-sort",source:"f-source",match:"f-match"};
+ const counts=new Map();
+ books.forEach(b=>b[7].forEach(t=>counts.set(t,(counts.get(t)||0)+1)));
+ const tagNames=new Map(T.map((t,i)=>[t[0],i]));
+ let selected=new Set(params.getAll("tag").map(t=>tagNames.get(t)).filter(t=>t!==undefined));
+ let page=Math.max(1,parseInt(params.get("page")||"1",10)||1),timer;
+ const PAGE=24;
+ $("q").value=params.get("q")||"";
+ for(const [k,id] of Object.entries(fields)){if(params.has(k))$(id).value=params.get(k);}
+ const prepared=books.map((b,i)=>({b,i,hay:norm([b[1],b[2],A[b[3]][1],b[15],b[16]].join(" ")),tags:b[7].map(t=>norm(T[t][0]+" "+T[t][1])).join(" | ")}));
+ let current=[],quick=params.get("quick")||"";
+ let excluded=params.getAll("ex").filter(Boolean);
+ let randomValues=new Map();
+ function reshuffle(){randomValues=new Map(books.map(b=>[b[0],Math.random()]));}
+ reshuffle();
+ const collator=new Intl.Collator("id",{sensitivity:"base",numeric:true});
+ const QUICK=[
+  ["popular","Terpopuler",b=>!!b[20],"150 novel dengan skor karya tertinggi"],
+  ["liked","Terbanyak Disukai",b=>b[19]<150,"150 novel dengan jumlah favorit terbanyak"],
+  ["thick","Tertebal",b=>b[6]==="Tamat"&&b[4]>=400000,"Novel tamat dengan 400 ribu karakter atau lebih"],
+  ["short","Bacaan Ringkas",b=>b[6]==="Tamat"&&b[4]>0&&b[4]<150000,"Novel tamat dengan kurang dari 150 ribu karakter"]
+ ];
+ const quickPopularTags=[...counts.keys()].sort((a,b)=>counts.get(b)-counts.get(a)).slice(0,16);
+
+ function renderTags(){
+  const q=norm($("tag-search").value);
+  let list=[...counts.keys()].sort((a,b)=>Number(selected.has(b))-Number(selected.has(a))||counts.get(b)-counts.get(a));
+  if(q)list=list.filter(t=>selected.has(t)||matchAlias(q,[T[t][0],T[t][1],...T[t][2]])||norm(T[t][0]+" "+T[t][1]).includes(q));
+  const limit=q?100:60;
+  $("tag-chips").innerHTML=list.slice(0,limit).map(t=>'<label class="tagoption '+(selected.has(t)?"on":"")+'"><input type="checkbox" value="'+t+'" '+(selected.has(t)?"checked":"")+'><span>'+esc(tagLabel(t))+'</span><small>'+fmt(counts.get(t))+'</small></label>').join("")||'<p class="small">Tidak ada tag yang cocok.</p>';
+  $("tag-more").textContent=list.length>limit?"Menampilkan "+limit+" dari "+fmt(list.length)+" tag. Gunakan pencarian untuk menemukan tag lainnya.":"";
+  $("tag-count").textContent=selected.size?"("+selected.size+" dipilih)":"";
+ }
+ function filter(){
+  const q=norm($("q").value);
+  const f={};for(const [k,id] of Object.entries(fields))f[k]=$(id).value;
+  const mt=new Set(),mg=[];
+  if(q){
+   T.forEach((t,i)=>{if(matchAlias(q,[t[0],t[1],...t[2]]))mt.add(i);});
+   G.forEach((g,i)=>{if(matchAlias(q,[g.name,g.zh,...g.aliases]))mg.push(i);});
+  }
+  const gi=f.genre?G.findIndex(g=>g.slug===f.genre):-1;
+  const selectedArr=[...selected];
+  const tokens=q.split(/\s+/).filter(Boolean);
+  function expansion(term){
+   const ts=new Set(),gs=[];
+   T.forEach((t,i)=>{if(norm(t[0])===term||norm(t[1])===term||t[2].some(a=>norm(a)===term))ts.add(i);});
+   G.forEach((g,i)=>{if([g.name,g.zh,...g.aliases].some(a=>norm(a)===term))gs.push(i);});
+   return {term,ts,gs};
+  }
+  const ex=excluded.map(expansion);
+  const statusCounts={"":0,"Tamat":0,"Berlanjut":0,"Ditunda":0};
+  const quickCounts=[0,0,0,0],genreCounts=new Array(G.length).fill(0),facetTags=new Map();
+  let quickAll=0,genreAll=0;
+  current=[];
+  for(const item of prepared){
+   const {b,hay,tags}=item;
+   if(f.vip&&vip(b)!==f.vip)continue;
+   if(!inRange(b[5],f.chap)||!inRange(b[4],f.words)||!inRange(pageCount(b),f.pages))continue;
+   if(f.source==="new"&&!b[17]||f.source==="old"&&b[17])continue;
+   if(selectedArr.length){
+    const ok=f.match==="any"?selectedArr.some(t=>b[7].includes(t)):selectedArr.every(t=>b[7].includes(t));
+    if(!ok)continue;
+   }
+   if(ex.some(e=>hay.includes(e.term)||tags.includes(e.term)||b[7].some(t=>e.ts.has(t))||e.gs.some(i=>b[10].includes(i))))continue;
+   if(q){
+    const ok=hay.includes(q)||tags.includes(q)||b[7].some(t=>mt.has(t))||mg.some(i=>b[10].includes(i))||
+       (tokens.length>1&&tokens.every(t=>(hay+" "+tags).includes(t)));
+    if(!ok)continue;
+   }
+   const okStatus=!f.status||b[6]===f.status;
+   const qdef=QUICK.find(x=>x[0]===quick);
+   const okQuick=!qdef||qdef[2](b);
+   const okGenre=gi<0||b[10].includes(gi);
+   if(okQuick&&okGenre){statusCounts[""]++;if(b[6] in statusCounts)statusCounts[b[6]]++;}
+   if(okStatus&&okGenre){quickAll++;QUICK.forEach((x,i)=>{if(x[2](b))quickCounts[i]++;});}
+   if(okStatus&&okQuick){genreAll++;for(const g of b[10])genreCounts[g]++;}
+   if(okStatus&&okQuick&&okGenre)current.push(item);
+  }
+  const sorters={
+   fav:(a,b)=>b[8]-a[8]||b[9]-a[9],
+   new:(a,b)=>Number(b[0])-Number(a[0]),
+   title:(a,b)=>collator.compare(a[2]||a[1],b[2]||b[1]),
+   random:(a,b)=>randomValues.get(a[0])-randomValues.get(b[0]),
+   score:(a,b)=>b[9]-a[9]||b[8]-a[8],
+   words:(a,b)=>b[4]-a[4],
+   chap:(a,b)=>b[5]-a[5],
+   short:(a,b)=>(a[4]||Infinity)-(b[4]||Infinity)
+  };
+  const sorter=sorters[f.sort]||sorters.fav;
+  current.sort((a,b)=>sorter(a.b,b.b)||a.i-b.i);
+
+  function chips(id,list,active,countOf){
+   const el=$(id),scroll=el.scrollLeft;
+   el.innerHTML=list.map(([v,label,n,title])=>'<button type="button" class="chip '+(active===v?"on":"")+'" data-value="'+esc(v)+'" aria-pressed="'+(active===v)+'"'+(title?' title="'+esc(title)+'"':'')+'>'+esc(label)+(n!==null?' <small>'+fmt(n)+'</small>':'')+'</button>').join("");
+   el.scrollLeft=scroll;
+  }
+  chips("quick-status",[["","Semua",statusCounts[""]],["Tamat","Tamat",statusCounts["Tamat"]],["Berlanjut","Berlanjut",statusCounts["Berlanjut"]],["Ditunda","Ditunda",statusCounts["Ditunda"]]],f.status);
+  chips("sort-chips",[["fav","Terpopuler",null],["new","Terbaru",null,"Diurutkan berdasarkan ID novel JJWXC terbaru"],["title","Judul A–Z",null],["random","Acak",null]],f.sort);
+  chips("quick-chips",[["","Semua",quickAll],...QUICK.map((x,i)=>[x[0],x[1],quickCounts[i],x[3]])],quick);
+  chips("genre-chips",[["","Semua",genreAll],...G.map((g,i)=>[g.slug,g.name,genreCounts[i]]).filter(x=>x[2]>0||x[0]===f.genre)],f.genre);
+  for(const item of current)for(const t of quickPopularTags)if(item.b[7].includes(t))facetTags.set(t,(facetTags.get(t)||0)+1);
+  const pt=$("popular-tags"),ps=pt.scrollLeft;
+  pt.innerHTML=quickPopularTags.map(t=>'<button type="button" class="chip '+(selected.has(t)?"on":"")+'" data-tag="'+t+'" aria-pressed="'+selected.has(t)+'">'+esc(T[t][1]||T[t][0])+' <small>'+fmt(selected.has(t)?facetTags.get(t)||0:facetTags.get(t)||0)+'</small></button>').join("");
+  pt.scrollLeft=ps;
+  $("q-clear").hidden=!$("q").value;
+  $("shuffle").disabled=!current.length;
+  $("shuffle-note").textContent="Pilih 1 buku acak dari "+fmt(current.length)+" judul yang tampil";
+  $("exclude-chips").innerHTML=excluded.map((e,i)=>'<button type="button" class="chip excluded" data-ex="'+i+'" aria-label="Hapus pengecualian '+esc(e)+'">− '+esc(e)+' ×</button>').join("");
+  const pages=Math.max(1,Math.ceil(current.length/PAGE));
+  page=Math.min(page,pages);
+  const start=(page-1)*PAGE;
+  visible=new Map();
+  $("grid").innerHTML=current.slice(start,start+PAGE).map((x,i)=>card(x.b,start+i+1)).join("");
+  if(!current.length)$("grid").innerHTML='<div class="empty"><h2>Belum ada novel yang cocok</h2><p>Coba kata kunci lain atau kurangi filter yang digunakan.</p><button type="button" class="btn" id="empty-reset">Reset filter</button></div>';
+  if($("empty-reset"))$("empty-reset").onclick=reset;
+  $("info").innerHTML='<strong>'+fmt(current.length)+'</strong> novel'+(current.length?' · '+fmt(start+1)+'–'+fmt(Math.min(start+PAGE,current.length)):'');
+  const active=[];
+  selected.forEach(t=>active.push('<button type="button" class="chip on" data-remove="'+t+'">'+esc(tagLabel(t))+' ×</button>'));
+  $("selected").innerHTML=active.join("");
+  const activeCount=Object.entries(f).filter(([k,v])=>v&&k!=="sort"&&k!=="match").length+selected.size;
+  document.querySelector("#filter-details > summary").textContent="Filter lanjutan"+(activeCount?" ("+activeCount+" aktif)":"");
+  $("tag-count").textContent=selected.size?"("+selected.size+" dipilih)":"";
+  $("more").innerHTML=pages>1?'<button class="btn" type="button" id="prev" '+(page===1?"disabled":"")+'>← Sebelumnya</button><span>Halaman '+fmt(page)+' / '+fmt(pages)+'</span><button class="btn" type="button" id="next" '+(page===pages?"disabled":"")+'>Berikutnya →</button>':'';
+  if(pages>1){ $("prev").onclick=()=>turn(-1);$("next").onclick=()=>turn(1); }
+  sync();
+ }
+ function sync(){
+  const p=new URLSearchParams();
+  if(S.mode==="authors"&&params.get("a"))p.set("a",params.get("a"));
+  if($("q").value.trim())p.set("q",$("q").value.trim());
+  for(const [k,id] of Object.entries(fields)){const v=$(id).value;if(v&&!(k==="sort"&&v==="fav")&&!(k==="match"&&v==="all"))p.set(k,v);}
+  selected.forEach(t=>p.append("tag",T[t][0]));
+  if(quick)p.set("quick",quick);
+  excluded.forEach(e=>p.append("ex",e));
+  if(page>1)p.set("page",String(page));
+  history.replaceState(null,"",location.pathname+(p.toString()?"?"+p.toString():"")+location.hash);
+ }
+ function turn(d){page+=d;filter();document.querySelector(".resultbar").scrollIntoView({block:"start"});}
+ function update(){page=1;filter();}
+ function reset(){
+  $("q").value="";$("tag-search").value="";
+  for(const [k,id] of Object.entries(fields))$(id).value=k==="sort"?"fav":k==="match"?"all":"";
+  selected.clear();excluded=[];quick="";$("exclude-input").value="";renderTags();update();
+ }
+ $("q").addEventListener("input",()=>{clearTimeout(timer);timer=setTimeout(update,150);});
+ Object.values(fields).forEach(id=>$(id).addEventListener("change",update));
+ $("tag-search").addEventListener("input",renderTags);
+ $("tag-chips").addEventListener("change",e=>{
+  if(!e.target.matches("input[type=checkbox]"))return;
+  const t=+e.target.value;if(e.target.checked)selected.add(t);else selected.delete(t);
+  e.target.closest(".tagoption").classList.toggle("on",e.target.checked);update();
+ });
+ $("selected").addEventListener("click",e=>{const b=e.target.closest("[data-remove]");if(b){selected.delete(+b.dataset.remove);renderTags();update();}});
+
+ const bindChips=(id,fn)=>$(id).addEventListener("click",e=>{const b=e.target.closest("[data-value]");if(b)fn(b.dataset.value);});
+ bindChips("quick-status",v=>{$("f-status").value=v;update();});
+ bindChips("sort-chips",v=>{$("f-sort").value=v;if(v==="random")reshuffle();update();});
+ bindChips("quick-chips",v=>{quick=quick===v?"":v;update();});
+ bindChips("genre-chips",v=>{$("f-genre").value=$("f-genre").value===v?"":v;update();});
+ $("popular-tags").addEventListener("click",e=>{
+  const b=e.target.closest("[data-tag]");if(!b)return;
+  const t=+b.dataset.tag;if(selected.has(t))selected.delete(t);else selected.add(t);
+  renderTags();update();
+ });
+ $("q-clear").onclick=()=>{clearTimeout(timer);$("q").value="";update();$("q").focus();};
+ function addExcluded(){
+  clearTimeout(timer);
+  for(const term of $("exclude-input").value.split(/[,，;]/).map(x=>x.trim()).filter(Boolean)){
+   if(!excluded.some(e=>norm(e)===norm(term)))excluded.push(term);
+  }
+  $("exclude-input").value="";update();
+ }
+ $("exclude-add").onclick=addExcluded;
+ $("exclude-input").addEventListener("keydown",e=>{
+  if(e.key==="Enter"||e.key===","||e.key==="，"){e.preventDefault();addExcluded();}
+ });
+ $("exclude-input").addEventListener("input",e=>{if(/[,，;]/.test(e.target.value))addExcluded();});
+ $("exclude-chips").addEventListener("click",e=>{
+  const b=e.target.closest("[data-ex]");if(!b)return;
+  excluded.splice(+b.dataset.ex,1);update();
+ });
+ $("shuffle").onclick=()=>randomOpen(current.map(x=>x.b));
+
+ $("f-reset").onclick=reset;
+ if(selected.size)$("tagbox").open=true;
+ renderTags();filter();
+ document.body.dataset.ready="1";
+}
+async function authorList(){
+ let limit=40;
+ function draw(){
+  const q=norm($("aq").value),k=+$("asort").value;
+  const sorted=A.map((a,i)=>({a,i})).sort((x,y)=>y.a[k]-x.a[k]||y.a[3]-x.a[3]||y.a[4]-x.a[4]);
+  const filtered=sorted.map((x,i)=>({...x,rank:i+1})).filter(x=>!q||norm(x.a[1]).includes(q));
+  $("authors").innerHTML=filtered.slice(0,limit).map(({a,i,rank})=>'<li><a class="author" href="'+esc(authorURL(i))+'"><span class="author-rank">'+String(rank).padStart(2,"0")+'</span><span><b>'+esc(a[1])+'</b><small>'+fmt(a[2])+' novel · '+fmt(a[3])+' favorit · '+fmt(a[4])+' skor</small></span><span aria-hidden="true">↗</span></a></li>').join("");
+  $("author-info").textContent=fmt(filtered.length)+" penulis";
+  $("author-more").innerHTML=filtered.length>limit?'<button type="button" class="btn">Tampilkan penulis lainnya</button>':"";
+  const btn=$("author-more").querySelector("button");if(btn)btn.onclick=()=>{limit+=40;draw();};
+ }
+ $("aq").addEventListener("input",()=>{limit=40;draw();});
+ $("asort").addEventListener("change",()=>{limit=40;draw();});
+ draw();document.body.dataset.ready="1";
+}
+(async()=>{
+ try{
+  if(S.mode==="home"){
+   A=S.authors;T=S.tags;G=S.shelves;
+   $("grid").innerHTML=S.books.map((b,i)=>card(b,i+1)).join("");
+   document.body.dataset.ready="1";
+   $("home-shuffle").onclick=async()=>{
+    const btn=$("home-shuffle");btn.disabled=true;btn.textContent="Memuat koleksi…";
+    try{
+     const maps=await Promise.all([get("data/manifest.json"),get("data/tags.json"),get("data/authors.json")]);
+     M=maps[0];
+     const all=await loadFiles(M.chunks);
+     T=maps[1];A=maps[2];G=M.shelves;
+     randomOpen(all);
+    }catch(e){notify("Gagal memuat koleksi. Coba lagi.");}
+    finally{btn.disabled=false;btn.textContent="⤨ Kocok Sampul";}
+   };
+   return;
+  }
+  if(S.mode==="genres"){
+   const input=$("shelf-search"),clear=$("shelf-clear");
+   function drawShelves(){
+    const q=norm(input.value),tokens=q.split(/\s+/).filter(Boolean);
+    let n=0;
+    document.querySelectorAll(".directory-section").forEach(sec=>{
+     let visibleN=0;
+     sec.querySelectorAll("[data-shelf-search]").forEach(card=>{
+      const ok=tokens.every(t=>norm(card.dataset.shelfSearch).includes(t));
+      card.hidden=!ok;if(ok){visibleN++;n++;}
+     });
+     sec.hidden=!visibleN;
+    });
+    clear.hidden=!input.value;
+    $("shelf-info").textContent=fmt(n)+" rak"+(q?" ditemukan":" dalam "+document.querySelectorAll(".directory-section").length+" bagian");
+    $("shelf-empty").hidden=!!n;
+   }
+   input.addEventListener("input",drawShelves);
+   clear.onclick=()=>{input.value="";drawShelves();input.focus();};
+   document.body.dataset.ready="1";return;
+  }
+  if(S.mode==="authors"){
+   A=await get("data/authors.json");
+   const key=new URLSearchParams(location.search).get("a");
+   if(!key){await authorList();return;}
+   const ai=A.findIndex(a=>a[0]===key);
+   $("author-list-section").hidden=true;$("author-books").hidden=false;
+   $("author-back").innerHTML='<a href="penulis.html">← Semua penulis</a>';
+   if(ai<0){$("author-title").textContent="Penulis tidak ditemukan";$("author-books").hidden=true;$("author-lead").textContent="";document.body.dataset.ready="1";return;}
+   const a=A[ai];
+   $("author-title").textContent=a[1];document.title=a[1]+" · Rak JJWXC GL";
+   $("author-lead").textContent=fmt(a[2])+" novel · "+fmt(a[3])+" total favorit · "+fmt(a[4])+" total skor";
+   const maps=await Promise.all([get("data/manifest.json"),get("data/tags.json")]);
+   M=maps[0];T=maps[1];G=M.shelves;
+   const books=await loadFiles(M.chunks);
+   await catalog(books.filter(b=>b[3]===ai));return;
+  }
+  const maps=await Promise.all([get("data/manifest.json"),get("data/tags.json"),get("data/authors.json")]);
+  M=maps[0];T=maps[1];A=maps[2];G=M.shelves;
+  await catalog(await loadFiles(S.mode==="shelf"?G[S.shelf].files:M.chunks));
+ }catch(e){
+  const el=$("info")||$("grid")||$("author-info");
+  if(el)el.textContent="Gagal memuat data. Muat ulang halaman untuk mencoba lagi. ("+e.message+")";
+  console.error(e);
+ }
+})();
+})();

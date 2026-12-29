@@ -1,0 +1,524 @@
+{
+ "tags": {
+  "末世": [
+   "apokaliptik",
+   "apokalips",
+   "apocalypse",
+   "kiamat",
+   "akhir zaman",
+   "post-apocalyptic"
+  ],
+  "废土": [
+   "gurun",
+   "wasteland",
+   "tanah tandus"
+  ],
+  "ABO": [
+   "abo",
+   "omegaverse",
+   "omega",
+   "alpha"
+  ],
+  "种田文": [
+   "pertanian",
+   "farming",
+   "bertani",
+   "berkebun",
+   "tani",
+   "ladang"
+  ],
+  "田园": [
+   "pedesaan",
+   "pastoral",
+   "desa",
+   "countryside"
+  ],
+  "基建": [
+   "membangun",
+   "infrastruktur",
+   "pembangunan"
+  ],
+  "校园": [
+   "kampus",
+   "sekolah",
+   "campus",
+   "school",
+   "pelajar",
+   "kuliah"
+  ],
+  "学霸": [
+   "kutu buku",
+   "juara kelas"
+  ],
+  "仙侠修真": [
+   "xianxia",
+   "kultivasi",
+   "cultivation",
+   "abadi",
+   "immortal"
+  ],
+  "武侠": [
+   "silat",
+   "wuxia",
+   "pendekar",
+   "martial arts"
+  ],
+  "江湖": [
+   "dunia persilatan",
+   "jianghu",
+   "persilatan"
+  ],
+  "穿越时空": [
+   "transmigrasi",
+   "lintas waktu",
+   "time travel",
+   "pindah dunia",
+   "melintasi waktu"
+  ],
+  "穿书": [
+   "masuk novel",
+   "masuk ke dunia buku",
+   "transmigrasi ke novel",
+   "book transmigration"
+  ],
+  "古穿今": [
+   "kuno ke modern",
+   "dari kuno ke masa kini"
+  ],
+  "快穿": [
+   "quick transmigration",
+   "transmigrasi cepat",
+   "lintas dunia"
+  ],
+  "重生": [
+   "reinkarnasi",
+   "terlahir kembali",
+   "rebirth",
+   "lahir kembali",
+   "hidup kedua"
+  ],
+  "转生": [
+   "reinkarnasi",
+   "reincarnation"
+  ],
+  "前世今生": [
+   "kehidupan lampau",
+   "masa lalu",
+   "past life"
+  ],
+  "系统": [
+   "sistem",
+   "system"
+  ],
+  "娱乐圈": [
+   "entertainment",
+   "dunia hiburan",
+   "selebriti",
+   "aktris",
+   "showbiz",
+   "artis",
+   "hiburan"
+  ],
+  "综艺": [
+   "variety show",
+   "reality show"
+  ],
+  "直播": [
+   "live streaming",
+   "siaran langsung",
+   "streaming"
+  ],
+  "甜文": [
+   "manis",
+   "sweet",
+   "romantis manis"
+  ],
+  "虐文": [
+   "angst",
+   "menyiksa",
+   "sedih",
+   "tragis"
+  ],
+  "爽文": [
+   "memuaskan",
+   "satisfying",
+   "seru"
+  ],
+  "正剧": [
+   "drama serius",
+   "serious drama",
+   "drama"
+  ],
+  "轻松": [
+   "ringan",
+   "santai",
+   "lighthearted"
+  ],
+  "悲剧": [
+   "tragedi",
+   "tragedy"
+  ],
+  "HE": [
+   "happy ending",
+   "akhir bahagia"
+  ],
+  "BE": [
+   "bad ending",
+   "akhir sedih",
+   "sad ending"
+  ],
+  "强强": [
+   "sama-sama kuat",
+   "strong x strong",
+   "dua tokoh kuat"
+  ],
+  "女强": [
+   "wanita kuat",
+   "strong female",
+   "perempuan kuat"
+  ],
+  "都市": [
+   "perkotaan",
+   "urban",
+   "kota"
+  ],
+  "豪门世家": [
+   "keluarga kaya",
+   "konglomerat",
+   "orang kaya",
+   "rich family"
+  ],
+  "总裁": [
+   "ceo",
+   "direktur",
+   "bos"
+  ],
+  "职场": [
+   "kantor",
+   "tempat kerja",
+   "workplace",
+   "karier"
+  ],
+  "宫廷侯爵": [
+   "istana",
+   "kerajaan",
+   "palace",
+   "bangsawan"
+  ],
+  "宫斗": [
+   "intrik istana",
+   "palace intrigue"
+  ],
+  "宅斗": [
+   "intrik keluarga",
+   "konflik keluarga bangsawan"
+  ],
+  "朝堂": [
+   "politik istana",
+   "pemerintahan"
+  ],
+  "权谋": [
+   "intrik politik",
+   "strategi kekuasaan",
+   "politik"
+  ],
+  "民国": [
+   "era republik",
+   "minguo"
+  ],
+  "年代文": [
+   "era lama",
+   "tahun 80-an",
+   "period"
+  ],
+  "无限流": [
+   "infinite flow",
+   "dunia tak terbatas",
+   "alur tak terbatas",
+   "infinite"
+  ],
+  "悬疑推理": [
+   "misteri",
+   "detektif",
+   "mystery",
+   "detective",
+   "penyelidikan"
+  ],
+  "惊悚": [
+   "horor",
+   "horror",
+   "seram",
+   "thriller",
+   "mencekam"
+  ],
+  "灵异神怪": [
+   "supranatural",
+   "hantu",
+   "roh",
+   "supernatural",
+   "ghost"
+  ],
+  "规则怪谈": [
+   "aturan horor",
+   "rules horror"
+  ],
+  "科幻": [
+   "fiksi ilmiah",
+   "sci-fi",
+   "science fiction"
+  ],
+  "星际": [
+   "antar bintang",
+   "interstellar",
+   "luar angkasa",
+   "space"
+  ],
+  "机甲": [
+   "mecha",
+   "robot tempur"
+  ],
+  "赛博朋克": [
+   "cyberpunk"
+  ],
+  "异能": [
+   "kekuatan super",
+   "kemampuan khusus",
+   "esper"
+  ],
+  "魔幻": [
+   "fantasi",
+   "fantasy",
+   "sihir",
+   "magic"
+  ],
+  "西幻": [
+   "fantasi barat",
+   "western fantasy"
+  ],
+  "东方玄幻": [
+   "fantasi timur",
+   "eastern fantasy",
+   "xuanhuan"
+  ],
+  "游戏网游": [
+   "game",
+   "permainan",
+   "game online",
+   "gim"
+  ],
+  "电竞": [
+   "esports",
+   "e-sport"
+  ],
+  "复仇虐渣": [
+   "balas dendam",
+   "revenge",
+   "menghukum pengkhianat"
+  ],
+  "破镜重圆": [
+   "rujuk",
+   "balikan",
+   "kembali bersama",
+   "second chance"
+  ],
+  "追爱火葬场": [
+   "pengejaran cinta",
+   "krematorium",
+   "mengejar mantan"
+  ],
+  "先婚后爱": [
+   "menikah dulu",
+   "nikah dulu cinta kemudian",
+   "marriage first"
+  ],
+  "恋爱合约": [
+   "kontrak cinta",
+   "pacaran kontrak",
+   "contract relationship"
+  ],
+  "青梅竹马": [
+   "teman masa kecil",
+   "childhood friends"
+  ],
+  "暗恋": [
+   "cinta diam-diam",
+   "unrequited",
+   "crush"
+  ],
+  "年下": [
+   "pasangan lebih muda",
+   "younger lover"
+  ],
+  "欢喜冤家": [
+   "musuh jadi cinta",
+   "enemies to lovers",
+   "rival"
+  ],
+  "相爱相杀": [
+   "cinta dan benci",
+   "love hate"
+  ],
+  "救赎": [
+   "penebusan",
+   "redemption"
+  ],
+  "治愈": [
+   "penyembuhan",
+   "healing",
+   "menenangkan"
+  ],
+  "成长": [
+   "pertumbuhan",
+   "coming of age",
+   "pendewasaan"
+  ],
+  "日常": [
+   "kehidupan sehari-hari",
+   "slice of life",
+   "keseharian"
+  ],
+  "群像": [
+   "banyak tokoh",
+   "ensemble"
+  ],
+  "女扮男装": [
+   "menyamar jadi pria",
+   "crossdressing"
+  ],
+  "生子": [
+   "punya anak",
+   "melahirkan",
+   "mpreg"
+  ],
+  "萌宠": [
+   "hewan lucu",
+   "peliharaan",
+   "pets"
+  ],
+  "美食": [
+   "kuliner",
+   "masakan",
+   "food",
+   "memasak"
+  ],
+  "御姐": [
+   "wanita dewasa",
+   "wanita elegan"
+  ],
+  "白月光": [
+   "cinta pertama",
+   "white moonlight",
+   "pujaan hati"
+  ],
+  "替身": [
+   "pengganti",
+   "substitute"
+  ],
+  "失忆": [
+   "amnesia",
+   "hilang ingatan"
+  ],
+  "灵魂转换": [
+   "tukar jiwa",
+   "body swap",
+   "bertukar tubuh"
+  ],
+  "性别转换": [
+   "ganti kelamin",
+   "gender swap"
+  ],
+  "玄学": [
+   "metafisika",
+   "mistis",
+   "ramalan"
+  ],
+  "洪荒": [
+   "mitologi kuno",
+   "honghuang"
+  ],
+  "神话传说": [
+   "mitologi",
+   "legenda",
+   "mythology"
+  ],
+  "血族": [
+   "vampir",
+   "vampire"
+  ],
+  "克苏鲁": [
+   "cthulhu",
+   "lovecraft"
+  ],
+  "哨向": [
+   "sentinel guide",
+   "sentinel"
+  ],
+  "未来架空": [
+   "masa depan",
+   "future"
+  ],
+  "现代架空": [
+   "modern alternatif"
+  ],
+  "古代幻想": [
+   "fantasi kuno",
+   "ancient fantasy"
+  ],
+  "异世大陆": [
+   "dunia lain",
+   "benua lain",
+   "another world"
+  ],
+  "升级流": [
+   "naik level",
+   "level up",
+   "progression"
+  ],
+  "公路文": [
+   "perjalanan",
+   "road trip"
+  ],
+  "体育竞技": [
+   "olahraga",
+   "sports"
+  ],
+  "历史衍生": [
+   "turunan sejarah",
+   "historical"
+  ],
+  "同人": [
+   "fanfiksi",
+   "fanfiction"
+  ],
+  "医生": [
+   "dokter",
+   "doctor"
+  ],
+  "豪门": [
+   "keluarga kaya",
+   "orang kaya"
+  ]
+ },
+ "era": {
+  "Modern": [
+   "modern",
+   "masa kini",
+   "kontemporer"
+  ],
+  "Kuno": [
+   "kuno",
+   "ancient",
+   "zaman kuno"
+  ],
+  "Sejarah fiktif": [
+   "sejarah fiktif",
+   "kerajaan fiktif"
+  ],
+  "Fantasi & masa depan": [
+   "fantasi",
+   "masa depan",
+   "future",
+   "fantasy"
+  ]
+ }
+}
