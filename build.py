@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Rebuild local static JJWXC GL site from collected data. No network requests."""
-import os, sys, json, re, glob, collections, datetime, hashlib, html
+import colorsys, os, sys, json, re, glob, collections, datetime, hashlib, html
 from urllib.parse import quote
 sys.dont_write_bytecode = True
 SITE = os.path.dirname(os.path.abspath(__file__))
@@ -69,6 +69,17 @@ def num(v):
     try: return int(float(str(v or 0).replace(",","")))
     except (ValueError,TypeError): return 0
 
+def thickness_options(items):
+    lengths=[int(float(b[22] or 0)) if b[22] is not None else (int(b[4]/3000+0.5) or 1 if b[4] else 0) for b in items]
+    specs=[("", "Semua ketebalan"),("1-99","< 100 halaman"),("100-","100+ halaman"),("200-","200+ halaman"),("300-","300+ halaman"),("500-","500+ halaman")]
+    out=[]
+    for value,label in specs:
+        if not value: n=len(lengths)
+        elif value=="1-99": n=sum(0<x<100 for x in lengths)
+        else: n=sum(x>=int(value[:-1]) for x in lengths)
+        out.append(f'<option value="{value}">{E(label)} ({F(n)})</option>')
+    return "".join(out)
+
 FILTERS = """
 <section class="filters" id="filters" aria-label="Pencarian dan filter">
  <label class="search-main"><span>Cari novel</span><span class="clearwrap"><input id="q" type="search" placeholder="Judul, penulis, atau tag…" autocomplete="off"><button type="button" id="q-clear" class="clear" aria-label="Hapus pencarian" hidden>×</button></span></label>
@@ -103,7 +114,7 @@ FILTERS = """
  <div class="filter-end"><span class="small">{vipnote}</span><button type="button" id="f-reset" class="btn smallbtn">Reset filter</button></div>
  </details>
 </section>
-<div class="saring-baris"><label for="f-pages">Ketebalan</label><select id="f-pages"><option value="">Semua ketebalan</option><option value="1-100">1 - 100 halaman</option><option value="101-200">100 - 200 halaman</option><option value="201-300">200 - 300 halaman</option><option value="301-">300 - 500+ halaman</option></select></div>
+<div class="saring-baris"><label for="f-pages">Ketebalan</label><select id="f-pages">{pages}</select></div>
 <div class="resultbar"><p id="info" role="status" aria-live="polite">Memuat novel…</p></div>
 <div id="selected" class="chips"></div>
 <div id="grid" class="grid"></div><nav id="more" class="more" aria-label="Halaman hasil"></nav>
@@ -372,34 +383,29 @@ def main():
 
     colors=["#0f766e"]
     def genre_grid(limit=None):
+        defs={d[0]:d for d in DEFS}
+        out='<div class="rak-index"><div class="rak-searchbox"><span aria-hidden="true">⌕</span><input id="shelf-search" type="search" aria-label="Cari rak" placeholder="Cari nama rak, mis. opera, kiamat, kontrak..." autocomplete="off"><button type="button" id="shelf-clear" class="rak-clear" hidden>Hapus</button></div><div class="rak-list">'
+        for i,s0 in enumerate(shelves):
+            d=defs[s0["slug"]]
+            hue=((i*137.508+165)%360)/360
+            rgb=colorsys.hls_to_rgb(hue,0.40 if i%2==0 else 0.36,0.45)
+            color="#"+"".join(f"{round(c*255):02x}" for c in rgb)
+            desc=d[4]
+            search=" ".join([f"Bagian {i+1} Rak",d[1],desc,d[2],s0["groupName"]," ".join(s0["aliases"])," ".join(d[3])])
+            initial=' data-extra hidden' if limit and i>=limit else ''
+            out+=f'<a class="rak-card" style="--rak:{color}" href="rak/{s0["slug"]}.html" data-shelf-search="{E(search)}"{initial}><span class="rak-text"><strong>Bagian {i+1} · Rak {E(d[1])}</strong><span class="rak-desc">{E(desc)}</span></span><span class="rak-count" title="{F(s0["n"])} novel">{F(s0["n"])}</span><span class="rak-arrow" aria-hidden="true">▸</span></a>'
+        out+='</div><p id="shelf-empty" class="empty" hidden>Tidak ada rak yang cocok. Coba kata kunci lain.</p>'
         if limit:
-            chosen=["kuno","modern","masa-depan","fantasi","xianxia","kampus","hiburan","transmigrasi","quick-transmigration","reinkarnasi","apokaliptik","pertanian","abo","manis","angst"]
-            out='<div class="shelves">'
-            for slug in chosen:
-                s0=next(x for x in shelves if x["slug"]==slug)
-                n=shelves.index(s0)+1
-                out+=f'<a class="shelf" style="--accent:{colors[s0["group"]%len(colors)]}" href="rak/{slug}.html"><span class="zh">Rak {n:02d}</span><b>{E(s0["name"])}</b><small>{F(s0["n"])} novel <span aria-hidden="true">↗</span></small></a>'
-            return out+"</div>"
-        out='<div class="directory-search"><label for="shelf-search">Cari rak</label><span class="clearwrap"><input id="shelf-search" type="search" placeholder="Cari nama rak atau tema: opera, kiamat, kampus…" autocomplete="off"><button type="button" id="shelf-clear" class="clear" aria-label="Hapus pencarian rak" hidden>×</button></span><p id="shelf-info" class="small" role="status">'+F(len(shelves))+f' rak dalam {len(GROUPS)} bagian</p></div>'
-        n=0
-        for gi,(gn,_) in enumerate(GROUPS):
-            group=[s0 for s0 in shelves if s0["group"]==gi]
-            out+=f'<section class="directory-section" style="--accent:{colors[gi%len(colors)]}"><h2><span>Bagian {gi+1}</span> · {E(gn)}</h2><div class="directory-grid">'
-            for s0 in group:
-                n+=1
-                rule=", ".join(DEFS[n-1][3])
-                search=" ".join([s0["name"],s0["desc"],s0["zh"],gn," ".join(s0["aliases"]),rule])
-                out+=f'<a class="directory-card" href="rak/{s0["slug"]}.html" data-shelf-search="{E(search)}"><span class="directory-top"><b>Rak {n} · {E(s0["name"])}</b><em>{F(s0["n"])} novel</em></span><p>{E(s0["desc"])}</p><span class="directory-open">Buka rak <span aria-hidden="true">→</span></span></a>'
-            out+="</div></section>"
-        return out+'<p id="shelf-empty" class="empty" hidden>Tidak ada rak yang cocok. Coba kata kunci lain.</p>'
+            out+='<div class="rak-more"><a href="genre.html">Semua rak →</a></div>'
+        return out+'</div>'
 
     home=f"""<section class="hero"><div class="hero-copy"><p class="kicker">KOLEKSI CERITA · GL / 百合</p>
-<h1>Temukan cerita<br><em>yang ingin kamu baca.</em></h1>
+<h1>Temukan Cerita GL<br><span class="hero-accent">Favoritmu Berikutnya</span></h1>
 <p class="lead">Novel GL dari JJWXC, tersusun dari yang paling banyak difavoritkan. Jelajahi dunia, genre, dan penulis favoritmu.</p>
 <div class="cta"><a class="btn primary" href="semua.html">Jelajahi semua novel →</a><a class="btn" href="penulis.html">Lihat penulis favorit</a></div></div>
 <div class="hero-side"><div><b>{F(len(books))}</b><span>novel di rak</span></div><div><b>{len(shelves)}</b><span>rak genre</span></div><div><b>{F(len(authors))}</b><span>penulis</span></div></div></section>
 <section class="section"><div class="sectionhead"><div><p class="kicker">PALING BANYAK DIFAVORITKAN</p><h2>Novel Terpopuler</h2></div><a href="semua.html">Lihat semua →</a></div><div class="shuffle-row"><button type="button" class="btn" id="home-shuffle">⤨ Kocok Sampul</button><span class="small">Pilih 1 buku acak dari koleksi lengkap</span></div><div id="grid" class="grid"></div></section>
-<section class="section"><div class="sectionhead"><div><p class="kicker">PILIH SUASANA</p><h2>Rak Genre</h2></div><a href="genre.html">Semua genre →</a></div>{genre_grid(15)}</section>
+<section class="section"><div class="sectionhead"><div><p class="kicker">PILIH SUASANA</p><h2>Rak Genre</h2></div><a href="genre.html">Semua rak →</a></div>{genre_grid(8)}</section>
 <section class="section"><div class="sectionhead"><div><p class="kicker">BERDASARKAN TOTAL FAVORIT</p><h2>Penulis Favorit</h2></div><a href="penulis.html">Peringkat penulis →</a></div><div class="authorpreview">"""
     for rank,ai in enumerate(ranked[:8],1):
         a=authors[ai]
@@ -410,8 +416,8 @@ def main():
          authors={str(b[3]):aa[b[3]] for b in top},
          tags={str(t):tagdata[t] for b in top for t in b[7]},shelves=[{k:v for k,v in s.items() if k!="files"} for s in shelves])
 
-    gopts="".join(f'<option value="{s["slug"]}">{E(s["name"])}</option>' for s in shelves)
-    filters=FILTERS.replace("{genres}",gopts).replace("{vipnote}",E(vipnote))
+    gopts="".join(f'<option value="{s["slug"]}">{E(s["name"])} ({F(s["n"])})</option>' for s in shelves)
+    filters=FILTERS.replace('>Semua genre</option>',f'>Semua genre ({F(len(books))})</option>').replace("{genres}",gopts).replace("{vipnote}",E(vipnote)).replace("{pages}",thickness_options(books))
     page("semua.html","Semua Novel · Rak JJWXC GL",
          f'<div class="pagehead"><p class="kicker">KOLEKSI LENGKAP</p><h1>Semua Novel</h1><p class="lead">{F(len(books))} novel GL. Cari dan gabungkan filter untuk menemukan bacaanmu.</p></div>'+filters,"all","all")
     page("genre.html","Rak Genre · Rak JJWXC GL",
@@ -426,7 +432,7 @@ def main():
             elif k.startswith("@origin:"):label="Asal: "+k[8:]
             else:label=k.split(":",1)[-1].lstrip("=")
             if label not in rules:rules.append(label)
-        body=f'<div class="pagehead shelf-heading" style="--accent:{colors[s["group"]%len(colors)]}"><p class="crumb"><a href="../genre.html">Rak Genre</a> / Bagian {s["group"]+1} · {E(s["groupName"])}</p><h1>Rak {g+1} · {E(s["name"])}</h1><p class="lead">{E(s["desc"])}</p><p class="small"><b>{F(s["n"])} novel</b> · Aturan rak: {E(", ".join(dict.fromkeys(rules)))}</p></div>'+filters
+        body=f'<div class="pagehead shelf-heading" style="--accent:{colors[s["group"]%len(colors)]}"><p class="crumb"><a href="../genre.html">Rak Genre</a> / {E(s["groupName"])}</p><h1>Bagian {g+1} · Rak {E(s["name"])}</h1><p class="lead">{E(s["desc"])}</p><p class="small"><b>{F(s["n"])} novel</b> · Aturan rak: {E(", ".join(dict.fromkeys(rules)))}</p></div>'+filters
         page(f'rak/{s["slug"]}.html',s["name"]+" · Rak JJWXC GL",body,"shelf","genres",shelf=g)
 
     body='<div class="pagehead"><p class="crumb" id="author-back">RANKING PENULIS</p><h1 id="author-title">Penulis Favorit</h1><p class="lead" id="author-lead">Penulis diurutkan berdasarkan total favorit novel GL mereka di rak ini. Pilih penulis untuk melihat semua karyanya.</p></div>'

@@ -207,7 +207,15 @@ async function catalog(books){
  let page=Math.max(1,parseInt(params.get("page")||"1",10)||1),timer;
  const PAGE=24;
  $("q").value=params.get("q")||"";
- for(const [k,id] of Object.entries(fields)){if(params.has(k))$(id).value=params.get(k);}
+ if(S.mode==="shelf"){
+  const lengths=books.map(pageCount);
+  for(const o of $("f-pages").options){
+   const n=o.value?lengths.filter(v=>inRange(v,o.value)).length:books.length;
+   o.textContent=o.textContent.replace(/ \([\d.]+\)$/,"")+" ("+fmt(n)+")";
+  }
+ }
+ const legacyPages={"1-100":"1-99","101-200":"100-","201-300":"200-","301-":"300-"};
+ for(const [k,id] of Object.entries(fields)){if(params.has(k))$(id).value=k==="pages"?(legacyPages[params.get(k)]||params.get(k)):params.get(k);}
  const prepared=books.map((b,i)=>({b,i,hay:norm([b[1],b[2],A[b[3]][1],b[15],b[16]].join(" ")),tags:b[7].map(t=>norm(T[t][0]+" "+T[t][1])).join(" | ")}));
  let current=[],quick=params.get("quick")||"";
  let excluded=params.getAll("ex").filter(Boolean);
@@ -405,6 +413,21 @@ async function authorList(){
 }
 (async()=>{
  try{
+if($("shelf-search")){
+ const input=$("shelf-search"),clear=$("shelf-clear");
+ const drawShelves=()=>{
+  const tokens=norm(input.value).split(/\s+/).filter(Boolean);
+  let n=0;
+  document.querySelectorAll(".rak-card").forEach(card=>{
+   const ok=tokens.length?tokens.every(t=>norm(card.dataset.shelfSearch).includes(t)):!card.hasAttribute("data-extra");
+   card.hidden=!ok;if(ok)n++;
+  });
+  clear.hidden=!input.value;
+  $("shelf-empty").hidden=!!n;
+ };
+ input.addEventListener("input",drawShelves);
+ clear.onclick=()=>{input.value="";drawShelves();input.focus();};
+}
   if(S.mode==="home"){
    A=S.authors;T=S.tags;G=S.shelves;
    $("grid").innerHTML=S.books.map((b,i)=>card(b,i+1)).join("");
@@ -423,24 +446,6 @@ async function authorList(){
    return;
   }
   if(S.mode==="genres"){
-   const input=$("shelf-search"),clear=$("shelf-clear");
-   function drawShelves(){
-    const q=norm(input.value),tokens=q.split(/\s+/).filter(Boolean);
-    let n=0;
-    document.querySelectorAll(".directory-section").forEach(sec=>{
-     let visibleN=0;
-     sec.querySelectorAll("[data-shelf-search]").forEach(card=>{
-      const ok=tokens.every(t=>norm(card.dataset.shelfSearch).includes(t));
-      card.hidden=!ok;if(ok){visibleN++;n++;}
-     });
-     sec.hidden=!visibleN;
-    });
-    clear.hidden=!input.value;
-    $("shelf-info").textContent=fmt(n)+" rak"+(q?" ditemukan":" dalam "+document.querySelectorAll(".directory-section").length+" bagian");
-    $("shelf-empty").hidden=!!n;
-   }
-   input.addEventListener("input",drawShelves);
-   clear.onclick=()=>{input.value="";drawShelves();input.focus();};
    document.body.dataset.ready="1";return;
   }
   if(S.mode==="authors"){
