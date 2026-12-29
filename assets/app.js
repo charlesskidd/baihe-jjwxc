@@ -481,7 +481,7 @@ function authorRow(a,rank){
  const tags=(a[8]||[]).slice(0,3);
  const range=a[7]?(a[6]===a[7]?fmt(a[7]):fmt(a[6])+"–"+fmt(a[7]))+" hal.":"— hal.";
  const desc=tags.length?"Penulis kisah "+tags.slice(0,2).join(", "):"Penulis cerita GL";
- return '<a class="author author-row" href="'+esc(R+"penulis.html?a="+encodeURIComponent(a[0]))+'"><span class="author-rank">'+String(rank).padStart(2,"0")+'</span><span><b>'+esc(a[5]||a[1]||"Penulis tidak tercatat")+'</b><small>'+fmt(a[2])+' novel · ❤ '+fmt(a[3])+' suka · '+range+'</small><small class="author-row-desc" title="'+esc(desc)+'">'+esc(desc)+'</small>'+(tags.length?'<span class="author-row-tags">'+tags.map(t=>'<span>'+esc(t)+'</span>').join("")+'</span>':'')+'</span><span aria-hidden="true">↗</span></a>';
+ return '<a class="author author-row" href="'+esc(R+"penulis.html?a="+encodeURIComponent(a[0]))+'"><span class="author-rank">'+String(rank).padStart(2,"0")+'</span><span><b>'+esc(a[5]||a[1]||"Penulis tidak tercatat")+'</b><small>'+fmt(a[2])+' novel · '+fmt(a[3])+' suka · '+range+'</small><small class="author-row-desc" title="'+esc(desc)+'">'+esc(desc)+'</small>'+(tags.length?'<span class="author-row-tags">'+tags.map(t=>'<span>'+esc(t)+'</span>').join("")+'</span>':'')+'</span><span aria-hidden="true">↗</span></a>';
 }
 
 async function authorList(){
