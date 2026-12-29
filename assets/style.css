@@ -216,3 +216,6 @@ dialog.kc-ov::backdrop{background:transparent}
 
 .au-spines{border-bottom:0;padding:0;align-items:center;background:#f3faf7;border-radius:9px}
 .au-spines svg{display:block;width:53px;height:43px}
+
+.hero-accent{font-style:normal;color:var(--accent,#0f8f7e);font-weight:700}
+h1,h1 *,h2,h2 *,h3,h3 *,h4,h4 *{font-style:normal}

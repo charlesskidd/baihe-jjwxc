@@ -275,7 +275,7 @@ def main():
                         if len(re.findall(r"[\u3400-\u9fff]",value))/other<0.08:choices.append(value)
                 if alt and not is_english(alt) and not chinese(alt):choices.append(alt)
                 if choices:
-                    result=max(choices,key=len)
+                    result=choices[0]
                 else:
                     result=cached if valid_translation(cached) else ""
                 r[field]=result
@@ -524,7 +524,7 @@ def main():
         return out+'<p id="shelf-empty" class="empty" hidden>Tidak ada rak yang cocok. Coba kata kunci lain.</p>'
 
     home=f"""<section class="hero"><div class="hero-copy"><p class="kicker">KOLEKSI CERITA · GL / 百合</p>
-<h1>Temukan cerita<br><em>yang ingin kamu baca.</em></h1>
+<h1>Temukan Cerita GL<br><span class="hero-accent">Favoritmu Berikutnya</span></h1>
 <p class="lead">Novel GL dari JJWXC, tersusun dari yang paling banyak difavoritkan. Jelajahi dunia, genre, dan penulis favoritmu.</p>
 <div class="cta"><a class="btn primary" href="semua.html">Jelajahi semua novel →</a><a class="btn" href="penulis.html">Lihat penulis favorit</a></div></div>
 <div class="hero-side"><div><b>{F(len(books))}</b><span>novel di rak</span></div><div><b>{len(shelves)}</b><span>rak genre</span></div><div><b>{F(len(authors))}</b><span>penulis</span></div></div></section>
