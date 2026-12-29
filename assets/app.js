@@ -476,6 +476,52 @@ async function catalog(books){
  renderTags();filter();
  document.body.dataset.ready="1";
 }
+function parseS52(value){
+ const raw=String(value||"").trim();
+ const url=/52shuku/i.test(raw);
+ let s="";
+ if(url){
+  const m=raw.match(/(?:https?:\/\/)?(?:[\w-]+\.)*52shuku\.[a-z]+[^\s<>"']*/i);
+  if(!m)return {url:true,slug:""};
+  try{s=new URL(/^https?:/i.test(m[0])?m[0]:"https://"+m[0]).pathname.split("/").filter(Boolean).pop()||"";}catch(e){return {url:true,slug:""};}
+ }else{
+  if(!/^[A-Za-z0-9]+(?:_\d+)?(?:\.html?)?$/.test(raw))return null;
+  s=raw;
+ }
+ try{s=decodeURIComponent(s);}catch(e){}
+ return {url,slug:s.replace(/\.html?$/i,"").replace(/_\d+$/,"")};
+}
+function findS52(data,slug){
+ const n=data.n||{};
+ if(Object.prototype.hasOwnProperty.call(n,slug))return n[slug];
+ const hits=Object.keys(n).filter(k=>k.toLowerCase()===slug.toLowerCase());
+ return hits.length===1?n[hits[0]]:null;
+}
+const s52URL=q=>R+"penulis.html?s52="+encodeURIComponent(q);
+{
+ const initial=new URLSearchParams(location.search).get("q")||"";
+ const parsed=parseS52(initial);
+ if((S.mode==="all"||S.mode==="shelf")&&parsed&&parsed.url)location.replace(s52URL(initial));
+ if(headerInput&&headerInput.form){
+  headerInput.form.addEventListener("submit",async e=>{
+   const q=headerInput.value.trim(),p=parseS52(q);
+   if(!p)return;
+   e.preventDefault();
+   let target=s52URL(q),resolve=p.url;
+   if(!resolve){
+    try{const d=await get("assets/s52.json");resolve=!!findS52(d,p.slug);}catch(err){}
+   }
+   if(resolve){
+    if(S.mode==="authors"&&!new URLSearchParams(location.search).get("a")){
+     $("aq").value=q;$("aq").dispatchEvent(new Event("input"));$("aq").scrollIntoView({block:"center"});
+    }else location.href=target;
+   }else headerInput.form.submit();
+  });
+ }
+}
+const s52Norm=s=>String(s||"").normalize("NFKC").replace(/\s+/g,"").toLowerCase();
+const s52Loose=s=>s52Norm(s).replace(/[\s\p{P}\p{S}_]+/gu,"");
+
 // Shared author row: homepage and author directory.
 function authorRow(a,rank){
  const tags=(a[8]||[]).slice(0,3);
@@ -488,7 +534,57 @@ async function authorList(){
  let page=1,order=2;
  const params=new URLSearchParams(location.search);
  if(params.get("urut")==="disukai")order=3;
+ const result=document.createElement("section");
+ result.id="s52-result";result.className="s52-result";result.hidden=true;result.setAttribute("aria-live","polite");
+ $("authors").before(result);
+ const initial=params.get("s52")||params.get("q");
+ if(initial)$("aq").value=initial;
+ let sequence=0,delay;
+ function showResult(on){
+  result.hidden=!on;
+  for(const id of ["authors","author-info","author-more"])$(id).hidden=on;
+ }
+ async function lookup(parsed,seq){
+  try{
+   const data=await get("assets/s52.json");
+   if(seq!==sequence)return;
+   const entry=parsed.slug?findS52(data,parsed.slug):null;
+   if(!entry){
+    if(parsed.url){showResult(true);result.innerHTML='<div class="s52-card">Novel ini tidak ditemukan dalam daftar GL 52shuku. Periksa kembali tautannya atau coba cari nama penulisnya.</div>';}
+    return;
+   }
+   showResult(true);
+   const src=data.a[entry[0]]||["","",[]];
+   const name=src[0]||"";
+   let matches=A.map((a,i)=>({a,i})).filter(({a})=>String(a[1]||"")===name&&name);
+   if(!matches.length)matches=A.map((a,i)=>({a,i})).filter(({a})=>name&&s52Norm(a[1])===s52Norm(name));
+   if(!matches.length){const loose=s52Loose(name);matches=A.map((a,i)=>({a,i})).filter(({a})=>loose&&s52Loose(a[1])===loose);}
+   const display=matches.length?(matches[0].a[5]||src[1]):src[1];
+   const title=entry[2]?'<b>'+esc(entry[2])+'</b> / <span lang="zh">'+esc(entry[1])+'</span>':'<b lang="zh">'+esc(entry[1])+'</b>';
+   result.innerHTML='<div class="s52-card"><p class="s52-title">Dari 52shuku: '+title+' oleh <b>'+esc(display)+'</b></p></div><div id="s52-books">Memuat novel penulis…</div>';
+   const box=$("s52-books");
+   if(!matches.length){box.innerHTML='<p class="empty">Belum ada karya GL dari penulis ini dalam koleksi JJWXC kami. Coba cari penulis lain atau judul novel lain.</p>';return;}
+   const [manifest,tags]=await Promise.all([get("data/manifest.json"),get("data/tags.json")]);
+   const wanted=(src[2]||[]).map(i=>manifest.chunks[i]).filter(Boolean);
+   const all=(await Promise.all(wanted.map(get))).flat();
+   if(seq!==sequence)return;
+   M=manifest;T=tags;G=manifest.shelves;
+   const ids=new Set(matches.map(x=>x.i));
+   const books=all.filter(b=>ids.has(b[3]));
+   if(!books.length){box.innerHTML='<p class="empty">Belum ada karya GL dari penulis ini dalam koleksi JJWXC kami. Coba cari penulis lain atau judul novel lain.</p>';return;}
+   const ordered=A.map((a,i)=>({a,i})).filter(x=>books.some(b=>b[3]===x.i)&&x.a[2]>0);
+   ordered.sort((x,y)=>y.a[order]-x.a[order]||y.a[3]-x.a[3]||x.i-y.i);
+   const ranking=A.map((a,i)=>({a,i})).filter(({a})=>a[2]>0).sort((x,y)=>y.a[order]-x.a[order]||y.a[3]-x.a[3]||x.i-y.i);
+   const rows=ordered.map(({a,i})=>'<li>'+authorRow(a,ranking.findIndex(x=>x.i===i)+1)+'</li>').join("");
+   box.innerHTML='<ol class="author-directory">'+rows+'</ol><h2 class="s52-heading">'+fmt(books.length)+' novel di JJWXC</h2><div id="s52-grid" class="grid">'+books.map((b,i)=>card(b,i+1)).join("")+'</div>';
+  }catch(e){
+   if(seq!==sequence)return;
+   if(parsed.url||!result.hidden){showResult(true);result.innerHTML='<div class="s52-card">Data 52shuku belum dapat dimuat. Silakan coba lagi.</div>';}
+   console.error(e);
+  }
+ }
  function draw(scroll=false){
+  const seq=++sequence;clearTimeout(delay);showResult(false);
   const q=norm($("aq").value);
   const filtered=A.map((a,i)=>({a,i})).filter(({a})=>a[2]>=2&&(!q||norm([a[5]||"",a[1],...(a[8]||[])].join(" | ")).includes(q)));
   filtered.sort((x,y)=>y.a[order]-x.a[order]||y.a[3]-x.a[3]||x.i-y.i);
@@ -500,6 +596,20 @@ async function authorList(){
   $("author-info").textContent=filtered.length?"Menampilkan "+fmt(start+1)+"–"+fmt(start+slice.length)+" dari "+fmt(filtered.length)+" penulis":"0 penulis cocok";
   $("author-more").innerHTML=pages>1?'<button type="button" class="btn" data-ap="-1" '+(page===1?"disabled":"")+'>← Sebelumnya</button><span>Halaman '+fmt(page)+' / '+fmt(pages)+'</span><button type="button" class="btn" data-ap="1" '+(page===pages?"disabled":"")+'>Berikutnya →</button>':"";
   document.querySelectorAll("[data-asort]").forEach(btn=>{const on=+btn.dataset.asort===order;btn.classList.toggle("on",on);btn.setAttribute("aria-pressed",String(on));});
+  const parsed=parseS52($("aq").value);
+  if(parsed){
+   if(parsed.url){
+    showResult(true);result.innerHTML='<div class="s52-card">Mencari novel dari 52shuku…</div>';
+    lookup(parsed,seq);
+   }else{
+    // Avoid loading the lookup for ordinary one- or two-character searches.
+    const bare=$("aq").value.trim();
+    if(/[0-9]/.test(bare)||(/[a-z]/.test(bare)&&/[A-Z]/.test(bare))||/^[A-Z]/.test(bare)&&/[A-Z]/.test(bare.slice(1))||/\.html?$/i.test(bare)||bare===bare.toLowerCase()&&bare.length>=3&&bare.length<=6){
+     if(cache.has("assets/s52.json"))lookup(parsed,seq);
+     else delay=setTimeout(()=>lookup(parsed,seq),350);
+    }
+   }
+  }
   if(scroll)$("author-info").scrollIntoView({block:"start"});
  }
  $("aq").addEventListener("input",()=>{page=1;draw();});

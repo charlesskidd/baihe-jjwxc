@@ -144,6 +144,67 @@ def shared_author_component():
     end=src.index("async function authorList(){",start)
     return src[start:end]
 
+def build_s52(books,aa):
+    import gzip, unicodedata
+    from urllib.parse import urlsplit, unquote
+    live=BASE+"/data52/shuku52_gl_index.json"
+    if not os.path.exists(live): return
+    def slug(u):
+        s=unquote(urlsplit(str(u or "")).path.rsplit("/",1)[-1])
+        return re.sub(r"_\d+$","",re.sub(r"\.html?$","",s,flags=re.I))
+    zh=re.compile(r"[\u3400-\u9fff\uf900-\ufaff]")
+    by_url,by_title={},{}
+    def good(t):
+        t=str(t or "").strip()
+        return t if t and not zh.search(t) else ""
+    def add(u,original,ti):
+        ti=good(ti)
+        if not ti:return
+        if u and "52shuku" in str(u):by_url.setdefault(slug(u),ti)
+        if original:by_title.setdefault(S.nz(original),ti)
+    for f in sorted(glob.glob(BASE+"/charlesskidd-baihe-book/data/rak/*.json")):
+        for b in json.load(open(f,encoding="utf-8")):
+            add(b.get("u"),(b.get("o") or "").split(" · ")[0],b.get("t"))
+    bz=BASE+"/benzenbu-baihe-book/source/novels.json.gz"
+    if os.path.exists(bz):
+        for b in json.load(gzip.open(bz)):
+            add(b.get("url"),b.get("title_zh"),b.get("title_id"))
+            for u in b.get("alt_urls") or []:
+                if isinstance(u,str):add(u,b.get("title_zh"),b.get("title_id"))
+    items=json.load(open(live,encoding="utf-8"))["items"]
+    norm=lambda s:re.sub(r"[\W_]+","",unicodedata.normalize("NFKC",str(s or "")).lower())
+    exact=collections.defaultdict(set);normalized=collections.defaultdict(set)
+    for pos,b in enumerate(books):
+        name=aa[b[3]][1]
+        exact[name].add(pos//CHUNK);normalized[norm(name)].add(pos//CHUNK)
+    authors=[];aidx={};lookup={}
+    for it in items:
+        title=str(it.get("title") or "").strip()
+        author=str(it.get("author") or "").strip()
+        if not author:
+            for key in ("title","label","note"):
+                text=str(it.get(key) or "")
+                m=re.search(r"作者\s*[:：]\s*([^\s【\[]+)",text)
+                if m:
+                    author=re.split(r"文案|简介",m.group(1))[0].strip("_ ")
+                    label=str(it.get("label") or "")
+                    if author and "_"+author in label:
+                        title=label.split("_"+author)[0].strip()
+                    else:
+                        t=re.search(r"《(.*?)》",text)
+                        if t:title=t.group(1).strip()
+                    break
+        s=slug(it.get("url"))
+        if not s:continue
+        if author not in aidx:
+            aidx[author]=len(authors)
+            authors.append([author,author_display(author),sorted(exact.get(author,normalized.get(norm(author),set())))])
+        row=[aidx[author],title]
+        ti=by_url.get(s) or by_title.get(S.nz(title))
+        if ti:row.append(ti)
+        lookup[s]=row
+    dump("assets/s52.json",{"a":authors,"n":lookup})
+
 def main():
     recs,extra,new=S.load_all()
     items,live=P.shuku52_items()
@@ -474,8 +535,9 @@ def main():
                       [t0 for t0,_ in info["tags"].most_common(3)]])
     dump("data/authors.json",aa)
     dump("data/tags.json",tagdata)
+    build_s52(books,aa)
     version=hashlib.sha256((json.dumps([books,tagdata,aa],ensure_ascii=False,separators=(",",":"))+
-        "".join(open(SITE+"/assets/"+f,encoding="utf-8").read() for f in ["app.js","style.css"])).encode()).hexdigest()[:12]
+        "".join(open(SITE+"/assets/"+f,encoding="utf-8").read() for f in ["app.js","style.css","s52.json"] if os.path.exists(SITE+"/assets/"+f))).encode()).hexdigest()[:12]
     dump("data/manifest.json",{"n":len(books),"chunks":chunks,"shelves":shelves,"updated":updated,"vip_known":vip_known,"authors":len(authors),"v":version})
 
     pages=[]
@@ -574,7 +636,7 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 
     eligible_authors=[a0 for a0 in aa if a0[2]>=2]
     body=f'<div class="pagehead author-intro"><p class="crumb" id="author-back"><a href="index.html">← Beranda</a></p><h1 id="author-title">Penulis Favorit</h1><p class="lead" id="author-lead">Penulis dengan 2 novel GL atau lebih. Pilih penulis untuk membuka rak mini berisi sampul buku, sinopsis lengkap, Kocok Sampul, dan Bandingkan.</p><div class="author-stats" id="author-stats"><div><b>{F(len(eligible_authors))}</b><span>penulis</span></div><div><b>{F(sum(a0[2] for a0 in eligible_authors))}</b><span>novel di etalase</span></div><div><b>{F(len(books))}</b><span>novel dalam koleksi</span></div></div></div>'
-    body+='<section id="author-list-section"><div class="author-searchbox"><span aria-hidden="true">⌕</span><input id="aq" type="search" aria-label="Cari penulis" placeholder="Cari penulis atau genre…"><button type="button" id="aq-clear">Hapus</button></div><div class="author-sort"><span class="chiplabel">URUTAN</span><button type="button" class="chip on" data-asort="2" aria-pressed="true">Terbanyak Karyanya</button><button type="button" class="chip" data-asort="3" aria-pressed="false">Terbanyak Disukai</button></div><p id="author-info" role="status"></p><ol id="authors" class="author-directory"></ol><div id="author-more" class="more"></div></section>'
+    body+='<section id="author-list-section"><div class="author-searchbox"><span aria-hidden="true">⌕</span><input id="aq" type="search" aria-label="Cari penulis" placeholder="Cari penulis, genre, atau tempel tautan 52shuku…"><button type="button" id="aq-clear">Hapus</button></div><div class="author-sort"><span class="chiplabel">URUTAN</span><button type="button" class="chip on" data-asort="2" aria-pressed="true">Terbanyak Karyanya</button><button type="button" class="chip" data-asort="3" aria-pressed="false">Terbanyak Disukai</button></div><p id="author-info" role="status"></p><ol id="authors" class="author-directory"></ol><div id="author-more" class="more"></div></section>'
     body+='<section id="author-books" hidden>'+filters+'</section>'
     page("penulis.html","Penulis Favorit · Rak JJWXC GL",body,"authors","authors")
     write("robots.txt","User-agent: *\nDisallow: /\n")
