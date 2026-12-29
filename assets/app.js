@@ -476,9 +476,16 @@ async function catalog(books){
  renderTags();filter();
  document.body.dataset.ready="1";
 }
+// Shared author row: homepage and author directory.
+function authorRow(a,rank){
+ const tags=(a[8]||[]).slice(0,3);
+ const range=a[7]?(a[6]===a[7]?fmt(a[7]):fmt(a[6])+"–"+fmt(a[7]))+" hal.":"— hal.";
+ const desc=tags.length?"Penulis kisah "+tags.slice(0,2).join(", "):"Penulis cerita GL";
+ return '<a class="author author-row" href="'+esc(R+"penulis.html?a="+encodeURIComponent(a[0]))+'"><span class="author-rank">'+String(rank).padStart(2,"0")+'</span><span><b>'+esc(a[5]||a[1]||"Penulis tidak tercatat")+'</b><small>'+fmt(a[2])+' novel · ❤ '+fmt(a[3])+' suka · '+range+'</small><small class="author-row-desc" title="'+esc(desc)+'">'+esc(desc)+'</small>'+(tags.length?'<span class="author-row-tags">'+tags.map(t=>'<span>'+esc(t)+'</span>').join("")+'</span>':'')+'</span><span aria-hidden="true">↗</span></a>';
+}
+
 async function authorList(){
  let page=1,order=2;
- const pal=["#0f766e","#527e68","#6b78a5","#a56c85","#b18444","#527f99","#806a9e"];
  const params=new URLSearchParams(location.search);
  if(params.get("urut")==="disukai")order=3;
  function draw(scroll=false){
@@ -487,12 +494,9 @@ async function authorList(){
   filtered.sort((x,y)=>y.a[order]-x.a[order]||y.a[3]-x.a[3]||x.i-y.i);
   const pages=Math.max(1,Math.ceil(filtered.length/24));page=Math.min(page,pages);
   const start=(page-1)*24,slice=filtered.slice(start,start+24);
-  $("authors").innerHTML=slice.map(({a,i})=>{
-   const accent="#5aa9a0";
-   const spines='<svg viewBox="0 0 53 43" width="53" height="43" fill="none" aria-label="Buku dan pena"><g stroke="#0f766e" stroke-width="1.4" stroke-linejoin="round" stroke-linecap="round"><path d="M5 17c7-3 14-2 21 2 7-4 14-5 21-2v21c-7-3-14-2-21 2-7-4-14-5-21-2z" fill="#d6efe9"/><path d="M26 19v21M10 23c4-1 8 0 11 2M10 29c4-1 8 0 11 2" fill="none"/><path d="M46 16c4-2 5-5 5-7-4 0-7 2-7 5" fill="'+accent+'" stroke="none"/></g><g transform="rotate(38 36 15)"><path d="M36 2c6 6 6 13 0 23-6-10-6-17 0-23z" fill="'+accent+'" stroke="#fff" stroke-width="1.2"/><circle cx="36" cy="13" r="2" fill="#fff"/><path d="M36 3v8" stroke="#fff" stroke-width="1.2"/></g><path d="M38 31c-3-5-8 0 0 5 8-5 3-10 0-5z" fill="'+accent+'"/></svg>';
-   const range=a[7]?(a[6]===a[7]?fmt(a[7]):fmt(a[6])+"–"+fmt(a[7]))+" hal.":"—";
-   return '<li><a class="au-card" href="'+esc(authorURL(i))+'"><span class="au-spines" aria-hidden="true">'+spines+'</span><span class="au-content"><b>'+esc(authorName(i))+'</b><span class="au-meta"><strong>'+fmt(a[2])+' novel</strong> · <span>❤ '+fmt(a[3])+'</span> · '+range+'</span><span class="au-tags">'+(a[8]||[]).map(t=>'<span>'+esc(t)+'</span>').join("")+'</span></span><span class="au-go" aria-hidden="true">›</span></a></li>';
-  }).join("")||'<li class="empty">Tidak ada penulis yang cocok.</li>';
+  const ranks=new Map();
+  if(q)A.map((a,i)=>({a,i})).filter(({a})=>a[2]>=2).sort((x,y)=>y.a[order]-x.a[order]||y.a[3]-x.a[3]||x.i-y.i).forEach(({i},k)=>ranks.set(i,k+1));
+  $("authors").innerHTML=slice.map(({a,i},j)=>'<li>'+authorRow(a,q?ranks.get(i):start+j+1)+'</li>').join("")||'<li class="empty">Tidak ada penulis yang cocok.</li>';
   $("author-info").textContent=filtered.length?"Menampilkan "+fmt(start+1)+"–"+fmt(start+slice.length)+" dari "+fmt(filtered.length)+" penulis":"0 penulis cocok";
   $("author-more").innerHTML=pages>1?'<button type="button" class="btn" data-ap="-1" '+(page===1?"disabled":"")+'>← Sebelumnya</button><span>Halaman '+fmt(page)+' / '+fmt(pages)+'</span><button type="button" class="btn" data-ap="1" '+(page===pages?"disabled":"")+'>Berikutnya →</button>':"";
   document.querySelectorAll("[data-asort]").forEach(btn=>{const on=+btn.dataset.asort===order;btn.classList.toggle("on",on);btn.setAttribute("aria-pressed",String(on));});
