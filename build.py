@@ -340,7 +340,7 @@ def main():
     dump("data/manifest.json",{"n":len(books),"chunks":chunks,"shelves":shelves,"updated":updated,"vip_known":vip_known,"authors":len(authors),"v":version})
 
     pages=[]
-    other_repos="".join('<a href="https://charlesskidd.github.io/'+quote(n,safe="")+'" target="_blank" rel="noopener noreferrer">'+E(label)+'</a>' for n,label in OTHER_REPOS)
+    other_repos="".join('<a href="https://charlesskidd.github.io/'+quote(n,safe="")+'/" target="_blank" rel="noopener noreferrer">'+E(label)+'</a>' for n,label in OTHER_REPOS)
     def page(path,title,body,mode,active,**cfg):
         root="../" if "/" in path else ""
         nav=[("index.html","Beranda","home"),("semua.html","Semua Novel","all"),("genre.html","Rak Genre","genres"),("penulis.html","Penulis Favorit","authors")]
