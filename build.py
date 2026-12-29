@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Rebuild local static JJWXC GL site from collected data. No network requests."""
-import colorsys, os, sys, json, re, glob, collections, datetime, hashlib, html
+import os, sys, json, re, glob, collections, datetime, hashlib, html
 from urllib.parse import quote
 sys.dont_write_bytecode = True
 SITE = os.path.dirname(os.path.abspath(__file__))
@@ -17,6 +17,8 @@ F = lambda n: f"{int(n or 0):,}".replace(",", ".")
 N = S.nz
 
 from taxonomy import GROUPS
+from pinyin_icu import romanize, author_display
+from translation_quality import is_english, bad as bad_translation
 DEFS=[]
 GROUP_OF={}
 for group_i,(group_name,group_items) in enumerate(GROUPS):
@@ -26,30 +28,42 @@ for group_i,(group_name,group_items) in enumerate(GROUPS):
         DEFS.append((slug,name,zh,keys,desc))
         GROUP_OF[slug]=(group_i,group_name)
 
+COMPILED={}
+def compiled_shelf(i,keys):
+    if i not in COMPILED:
+        parts={"tags":[],"text":[]}
+        special=[]
+        for k in keys:
+            if k.startswith("@t:"):parts["text"].append(re.escape(k[3:].lower()))
+            elif k.startswith("@") or k.startswith("="):special.append(k)
+            else:parts["tags"].append(re.escape(k.lower()))
+        COMPILED[i]=(tuple(re.compile("|".join(parts[t])) if parts[t] else None for t in ("tags","text")),special)
+    return COMPILED[i]
+
 def rule_matches(k,r,hay,lower_tags):
-    if k.startswith("@era:"): return (r.get("era") or "")==k[5:]
-    if k.startswith("@cat:"): return (r.get("category") or "")==k[5:]
-    if k.startswith("@origin:"): return (r.get("origin") or "")==k[8:]
-    if k.startswith("@word:"): return any(re.search(r"(?<![a-z])"+re.escape(k[6:])+r"(?![a-z])",t) for t in lower_tags)
-    if k.startswith("="): return k[1:].lower() in lower_tags
-    if k.startswith("@"): return False
+    if k.startswith("@era:"):return (r.get("era") or "")==k[5:]
+    if k.startswith("@cat:"):return (r.get("category") or "")==k[5:]
+    if k.startswith("@origin:"):return (r.get("origin") or "")==k[8:]
+    if k.startswith("@word:"):return any(re.search(r"(?<![a-z])"+re.escape(k[6:])+r"(?![a-z])",t) for t in lower_tags)
+    if k.startswith("="):return k[1:].lower() in lower_tags
+    if k.startswith("@t:"):
+        return k[3:].lower() in (hay+" | "+str(r.get("title_zh") or "")+" | "+str(r.get("synopsis_zh") or "")).lower()
+    if k.startswith("@"):return False
     return k.lower() in hay
 
 def genres(r):
     tags=[str(t) for t in (r.get("tags_zh") or [])]
-    cat=r.get("category") or ""
-    hay=" | ".join(tags+[cat,r.get("era") or "",r.get("type_zh") or ""]).lower()
+    hay=" | ".join(tags+[r.get("category") or "",r.get("era") or "",r.get("type_zh") or ""]).lower()
     lower_tags=[t.lower() for t in tags]
+    full=hay+" | "+str(r.get("title_zh") or "")+" | "+str(r.get("synopsis_zh") or "").lower()
     out=[]
     for i,(slug,name,zh,keys,_) in enumerate(DEFS):
         if slug=="sorotan-terpopuler":
             hit=bool(r.get("_popular"))
         else:
-            hit=any(rule_matches(k,r,hay,lower_tags) for k in keys)
+            (tagpat,textpat),special=compiled_shelf(i,keys)
+            hit=bool((tagpat and tagpat.search(hay)) or (textpat and textpat.search(full)) or any(rule_matches(k,r,hay,lower_tags) for k in special))
         if hit:out.append(i)
-    if not out:
-        fallback="@fallback:*"
-        out=[i for i,d in enumerate(DEFS) if fallback in d[3]]
     return out
 
 CATEGORY_ID={"爱情":"Romansa","东方衍生":"Fanfiksi Timur","轻小说":"Light Novel","惊悚":"Horor","科幻":"Fiksi Ilmiah","悬疑":"Misteri","武侠":"Wuxia","奇幻":"Fantasi","游戏":"Permainan","剧情":"Drama","仙侠":"Xianxia","传奇":"Legenda","童话":"Dongeng","古典衍生":"Fanfiksi Klasik","其他衍生":"Fanfiksi Lainnya","西方衍生":"Fanfiksi Barat"}
@@ -70,19 +84,19 @@ def num(v):
     except (ValueError,TypeError): return 0
 
 def thickness_options(items):
-    lengths=[int(float(b[22] or 0)) if b[22] is not None else (int(b[4]/3000+0.5) or 1 if b[4] else 0) for b in items]
+    lengths=[int(float(b[22] or 0)) if b[22] is not None else (max(1,int(b[4]/3000+0.5)) if b[4] else 0) for b in items]
     specs=[("", "Semua ketebalan"),("1-99","< 100 halaman"),("100-","100+ halaman"),("200-","200+ halaman"),("300-","300+ halaman"),("500-","500+ halaman")]
     out=[]
     for value,label in specs:
-        if not value: n=len(lengths)
-        elif value=="1-99": n=sum(0<x<100 for x in lengths)
-        else: n=sum(x>=int(value[:-1]) for x in lengths)
+        if not value:n=len(lengths)
+        elif value=="1-99":n=sum(0<x<100 for x in lengths)
+        else:n=sum(x>=int(value[:-1]) for x in lengths)
         out.append(f'<option value="{value}">{E(label)} ({F(n)})</option>')
     return "".join(out)
 
 FILTERS = """
 <section class="filters" id="filters" aria-label="Pencarian dan filter">
- <label class="search-main"><span>Cari novel</span><span class="clearwrap"><input id="q" type="search" placeholder="Judul, penulis, atau tag…" autocomplete="off"><button type="button" id="q-clear" class="clear" aria-label="Hapus pencarian" hidden>×</button></span></label>
+ <label class="search-main"><span>Cari novel</span><span class="clearwrap"><input id="q" type="search" placeholder="Judul, penulis, atau tag…" autocomplete="off"><button type="button" id="q-clear" class="clear" aria-label="Hapus pencarian" hidden>Hapus</button></span></label>
  <div class="chiprows">
   <div class="chiprow"><span class="chiplabel">SARING</span><div class="chipscroll" id="quick-status"></div></div>
   <div class="chiprow"><span class="chiplabel">URUTAN</span><div class="chipscroll" id="sort-chips"></div></div>
@@ -95,7 +109,6 @@ FILTERS = """
   <div class="exclude-input"><input id="exclude-input" type="text" placeholder="Kecualikan, mis. angst, ABO, 末世" autocomplete="off"><button type="button" class="btn smallbtn" id="exclude-add">Tambah</button></div>
   <div id="exclude-chips" class="chips"></div>
  </div>
- <div class="shuffle-row"><button type="button" class="btn primary" id="shuffle">⤨ Kocok Sampul</button><span id="shuffle-note" class="small"></span></div>
  <details id="filter-details"><summary>Filter dan urutan</summary>
  <div class="frow">
   <label>Akses bab<select id="f-vip"><option value="">Semua akses</option><option value="vip">Ada bab VIP berbayar</option><option value="free">Semua bab gratis</option><option value="unknown">VIP belum diketahui</option></select></label>
@@ -115,6 +128,8 @@ FILTERS = """
  </details>
 </section>
 <div class="saring-baris"><label for="f-pages">Ketebalan</label><select id="f-pages">{pages}</select></div>
+ <div class="shuffle-row kc-row"><button type="button" class="kc-btn" id="shuffle">🎲 Kocok Sampul</button><span id="shuffle-note" class="kc-note"></span></div>
+ <p class="shuffle-tip">Tip: ketuk <b>⇄ Banding</b> di sampul untuk memilih 2 buku lalu membandingkannya berdampingan — bisa dari rak yang berbeda.</p>
 <div class="resultbar"><p id="info" role="status" aria-live="polite">Memuat novel…</p></div>
 <div id="selected" class="chips"></div>
 <div id="grid" class="grid"></div><nav id="more" class="more" aria-label="Halaman hasil"></nav>
@@ -186,7 +201,7 @@ def main():
     titles_by_zh={}
     for r in kept:
         t=str(r.get("title_id") or "").strip()
-        if t and not chinese(t):
+        if t and not bad_translation(t):
             titles_by_zh.setdefault(N(r.get("title_zh")),t)
     extra_covers={}
     for fn in glob.glob(BASE+"/charlesskidd-baihe-book/data/rak/jjwxc-*.json"):
@@ -194,26 +209,81 @@ def main():
             m=re.search(r"book2/(\d+)",b.get("u",""))
             u=valid_cover(b.get("cv") or b.get("cover_url") or b.get("cover") or b.get("img"))
             if m and u:extra_covers.setdefault(m.group(1),u)
+    # Preserve complete Indonesian synopses from the existing collections.
+    extra_synopses={}
+    for fn in glob.glob(BASE+"/charlesskidd-baihe-book/data/rak/*.json"):
+        try:
+            with open(fn,encoding="utf-8") as f:entries=json.load(f)
+        except (ValueError,OSError):continue
+        if not isinstance(entries,list):continue
+        for b in entries:
+            if not isinstance(b,dict):continue
+            m=re.search(r"(?:book2/|novelid=)(\d+)",str(b.get("u") or ""))
+            sy=b.get("sy")
+            if m and isinstance(sy,str) and sy.strip():
+                prev=extra_synopses.get(m.group(1),"")
+                if len(sy)>len(prev):extra_synopses[m.group(1)]=sy
+
+    def valid_translation(v):
+        return bool(v and str(v).strip() and not bad_translation(v))
+
     for r in kept:
         nid=str(r["novel_id"])
         cover=valid_cover(r.get("cover_url")) or extra_covers.get(nid,"")
         raw=os.path.join(J.RAW_BOOK,nid+".html")
-        if not cover and os.path.exists(raw):
-            with open(raw,"rb") as f:cover=J.extract_cover(f.read())
+        rawdata=None
+        if os.path.exists(raw) and (not cover or r.get("origin_set")=="baru"):
+            with open(raw,"rb") as f:rawdata=f.read()
+        if not cover and rawdata is not None:cover=J.extract_cover(rawdata)
         r["cover_url"]=cover
+        if rawdata is not None and r.get("origin_set")=="baru":
+            full=J.extract_intro(rawdata.decode("gb18030","replace"))
+            if full:
+                previous=str(r.get("synopsis_zh") or "").strip()
+                if full!=previous:
+                    # Retain a source Indonesian synopsis only if it came from a curated collection.
+                    if previous and not r.get("_source_synopsis"):
+                        r["synopsis_id"]=""
+                    r["synopsis_zh"]=full
+                    r["synopsis_missing_on_source"]=False
+
         original=str(r.get("title_zh") or "").strip()
         title=str(r.get("title_id") or "").strip()
-        if not title or chinese(title):
-            title=titles_by_zh.get(N(original)) or translations.get(re.sub(r"\s+"," ",original)) or ""
-        if not title and original and not chinese(original):title=original
+        key=re.sub(r"\s+"," ",original)
+        cached=translations.get(key) or ""
+        if not valid_translation(title):
+            candidates=[cached,titles_by_zh.get(N(original)) or ""]
+            title=next((v for v in candidates if valid_translation(v)),"")
+        if not title and original and not chinese(original) and not is_english(original):title=original
         r["title_id"]=title
         w=num(r.get("word_count"))
         r["_pages"]=num(r.get("page_estimate")) or (max(1,round(w/3000)) if w else 0)
+
         for field,source in [("synopsis_id","synopsis_zh"),("one_line_id","one_line_intro")]:
             original_text=str(r.get(source) or "").strip()
             value=str(r.get(field) or "").strip()
-            r[field]=(value if value and not chinese(value) else "") or translations.get(original_text) or ""
-            if not r[field] and original_text and not chinese(original_text):r[field]=original_text
+            cached=str(translations.get(original_text) or "").strip()
+            if field=="synopsis_id":
+                alt=extra_synopses.get(nid,"")
+                curated=r.get("origin_set") in ("benzenbu-istimewa","charlesskidd-jjwxc")
+                choices=[]
+                if value and not is_english(value):
+                    if not chinese(value):choices.append(value)
+                    elif curated:
+                        # Long curated Indonesian translations may retain a few names in Chinese.
+                        other=max(1,len(re.findall(r"[A-Za-z]",value)))
+                        if len(re.findall(r"[\u3400-\u9fff]",value))/other<0.08:choices.append(value)
+                if alt and not is_english(alt) and not chinese(alt):choices.append(alt)
+                if choices:
+                    result=max(choices,key=len)
+                else:
+                    result=cached if valid_translation(cached) else ""
+                r[field]=result
+                r["_translation_hint_synopsis"]=value or alt
+            else:
+                r[field]=value if valid_translation(value) else (cached if valid_translation(cached) else "")
+            if not r[field] and original_text and not chinese(original_text) and not is_english(original_text):
+                r[field]=original_text
 
     kept.sort(key=lambda r:(-num(r.get("favorites")),-num(r.get("score")),str(r["novel_id"])))
     seen={}; unique=[]
@@ -240,23 +310,35 @@ def main():
 
     for row in tagdata:
         if chinese(row[1]):row[1]=translations.get(row[0],"")
-    queue={"titles":[],"tags":[],"synopses":[]}
-    qseen={k:set() for k in queue}
-    def enqueue(k,v):
+    queue={"titles":[],"tags":[],"synopses":[],"hints":{}}
+    qseen={k:set() for k in ("titles","tags","synopses")}
+    def enqueue(k,v,hint=""):
         v=str(v or "").strip()
         if k=="titles":v=re.sub(r"\s+"," ",v)
-        if v and chinese(v) and v not in translations and v not in qseen[k]:
+        if not v:
+            if hint:v=str(hint).strip()
+            else:return
+        if v not in qseen[k] and (chinese(v) or is_english(v)):
             qseen[k].add(v);queue[k].append(v)
+            if hint and is_english(hint) and not chinese(hint):queue["hints"][v]=str(hint).strip()
+    # kept is sorted by popularity; full synopses precede optional one-line summaries.
     for r in kept:
         if not r.get("title_id"):enqueue("titles",r.get("title_zh"))
-        if not r.get("synopsis_id"):enqueue("synopses",r.get("synopsis_zh"))
-        if not r.get("viewpoint_id") and r.get("viewpoint"):enqueue("tags",r.get("viewpoint"))
-        if r.get("category") and chinese(r["category"]) and r["category"] not in CATEGORY_ID:enqueue("tags",r["category"])
+        if not r.get("synopsis_id"):
+            enqueue("synopses",r.get("synopsis_zh"),r.get("_translation_hint_synopsis",""))
     for row in tagdata:
         if not row[1]:enqueue("tags",row[0])
     for r in kept:
+        if not r.get("viewpoint_id") and r.get("viewpoint"):enqueue("tags",r.get("viewpoint"))
+        if r.get("category") and chinese(r["category"]) and r["category"] not in CATEGORY_ID:enqueue("tags",r["category"])
         if r.get("viewpoint_id") and chinese(r.get("viewpoint_id")):enqueue("tags",r.get("viewpoint") or r.get("viewpoint_id"))
-        if not r.get("one_line_id"):enqueue("synopses",r.get("one_line_intro"))
+    queue_seen=qseen["synopses"]
+    optional=[]
+    for r in kept:
+        v=str(r.get("one_line_intro") or "").strip()
+        if not r.get("one_line_id") and v and chinese(v) and v not in translations and v not in queue_seen:
+            queue_seen.add(v);optional.append(v)
+    queue["synopses"].extend(optional)
     os.makedirs(BASE+"/jjwxc-gl-build",exist_ok=True)
     qp=BASE+"/jjwxc-gl-build/translation_queue.json"
     with open(qp+".tmp","w",encoding="utf-8") as f:json.dump(queue,f,ensure_ascii=False,separators=(",",":"))
@@ -304,7 +386,33 @@ def main():
                       r.get("cover_url") or "",r["_pages"]])
         details[d][nid]={"z":r.get("synopsis_zh") or "","i":r.get("synopsis_id") or "",
                          "v":(r.get("viewpoint_id") if r.get("viewpoint_id") and not chinese(r.get("viewpoint_id")) else translations.get(str(r.get("viewpoint") or r.get("viewpoint_id") or "").strip(),"") or r.get("viewpoint_id") or ""),
-                         "o":r.get("one_line_id") or r.get("one_line_intro") or ""}
+                         "o":r.get("one_line_id") or "",
+                         "p":romanize(r.get("title_zh") or ""),
+                         "a":author_display(authors[ai]["a"]),
+                         "m":bool(r.get("synopsis_missing_on_source"))}
+
+    # Keep only shelves with at least 20 novels and remap every book's indices.
+    fallback_i=next(i for i,d in enumerate(DEFS) if "@fallback:*" in d[3])
+    popular_i=next((i for i,d in enumerate(DEFS) if d[0]=="sorotan-terpopuler"),None)
+    shelf_counts=collections.Counter(g for b in books for g in b[10])
+    keep={i for i in range(len(DEFS)) if i!=fallback_i and shelf_counts[i]>=20}
+    orphans=[]
+    for b in books:
+        b[10]=[g for g in b[10] if g in keep]
+        if not any(g!=popular_i for g in b[10]):orphans.append(b)
+    if len(orphans)>=20:
+        keep.add(fallback_i)
+        for b in orphans:b[10].append(fallback_i)
+    mapping={old:new for new,old in enumerate(sorted(keep))}
+    DEFS[:]=[d for i,d in enumerate(DEFS) if i in keep]
+    active_groups=[gi for gi in range(len(GROUPS)) if any(GROUP_OF[d[0]][0]==gi for d in DEFS)]
+    group_map={old:new for new,old in enumerate(active_groups)}
+    GROUPS[:]=[GROUPS[i] for i in active_groups]
+    for i,g in enumerate(GROUPS):
+        g[1][:]=[x for x in g[1] if any(d[0]==x[0] for d in DEFS)]
+    for slug,(gi,gn) in list(GROUP_OF.items()):
+        if gi in group_map:GROUP_OF[slug]=(group_map[gi],gn)
+    for b in books:b[10]=[mapping[g] for g in b[10]]
 
     chunks=[]
     for c in range(0,len(books),CHUNK):
@@ -345,6 +453,19 @@ def main():
     vipnote=f"Data VIP tersedia untuk {F(vip_known)} novel. Status VIP koleksi lama sebagian besar belum diketahui."
     ranked=sorted(range(len(authors)),key=lambda i:(-authors[i]["f"],-authors[i]["sc"],authors[i]["a"]))
     aa=[[a["k"],a["a"],a["n"],a["f"],a["sc"]] for a in authors]
+    author_info=[{"pages":[],"tags":collections.Counter()} for _ in authors]
+    for b in books:
+        info=author_info[b[3]]
+        pc=int(float(b[22] or 0)) if b[22] is not None else (max(1,int(b[4]/3000+0.5)) if b[4] else 0)
+        if pc:info["pages"].append(pc)
+        for t0 in b[7]:
+            lab=tagdata[t0][1]
+            if lab and not chinese(lab):info["tags"][lab]+=1
+    dump("data/book-index.json",{str(b[0]):b[19]//CHUNK for b in books})
+    for i,info in enumerate(author_info):
+        pages0=info["pages"]
+        aa[i].extend([author_display(authors[i]["a"]),min(pages0) if pages0 else 0,max(pages0) if pages0 else 0,
+                      [t0 for t0,_ in info["tags"].most_common(3)]])
     dump("data/authors.json",aa)
     dump("data/tags.json",tagdata)
     version=hashlib.sha256((json.dumps([books,tagdata,aa],ensure_ascii=False,separators=(",",":"))+
@@ -357,12 +478,12 @@ def main():
         nav=[("index.html","Beranda","home"),("semua.html","Semua Novel","all"),("genre.html","Rak Genre","genres"),("penulis.html","Penulis Favorit","authors")]
         navhtml="".join(f'<a href="{root}{u}"'+(' aria-current="page"' if k==active else '')+f'>{label}</a>' for u,label,k in nav)
         names={d[0]:d[1] for d in DEFS}
-        quick="".join(f'<a href="{root}rak/{s}.html">{E(names[s])}</a>' for s in ["kuno","modern","xianxia","kampus","apokaliptik","pertanian","abo"])
+        quick="".join(f'<a href="{root}rak/{s}.html">{E(names[s])}</a>' for s in ["kuno","modern","xianxia","kampus","apokaliptik","pertanian","abo"] if s in names)
         config=json.dumps({"mode":mode,"root":root,"v":version,**cfg},ensure_ascii=False).replace("<","\\u003c")
         h=f"""<!doctype html>
 <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="robots" content="noindex, nofollow"><meta name="theme-color" content="#ffffff">
-<title>{E(title)}</title><link rel="icon" href="data:,"><link rel="stylesheet" href="{root}assets/style.css?v={version}"></head>
+<meta name="robots" content="noindex, nofollow"><meta name="theme-color" content="#0f766e">
+<title>{E(title)}</title><link rel="icon" type="image/png" sizes="32x32" href="{root}assets/favicon-32x32.png?v={version}"><link rel="icon" type="image/svg+xml" href="{root}assets/favicon.svg?v={version}"><link rel="apple-touch-icon" sizes="180x180" href="{root}assets/apple-touch-icon.png?v={version}"><link rel="stylesheet" href="{root}assets/style.css?v={version}"></head>
 <body><a class="skip" href="#main">Lewati ke konten</a>
 <header class="top"><div class="wrap headrow">
 <a class="brand" href="{root}index.html"><span class="logo" aria-hidden="true">GL</span><span>Rak JJWXC <em>GL</em></span></a>
@@ -383,33 +504,36 @@ def main():
 
     colors=["#0f766e"]
     def genre_grid(limit=None):
-        defs={d[0]:d for d in DEFS}
-        out='<div class="rak-index"><div class="rak-searchbox"><span aria-hidden="true">⌕</span><input id="shelf-search" type="search" aria-label="Cari rak" placeholder="Cari nama rak, mis. opera, kiamat, kontrak..." autocomplete="off"><button type="button" id="shelf-clear" class="rak-clear" hidden>Hapus</button></div><div class="rak-list">'
-        for i,s0 in enumerate(shelves):
-            d=defs[s0["slug"]]
-            hue=((i*137.508+165)%360)/360
-            rgb=colorsys.hls_to_rgb(hue,0.40 if i%2==0 else 0.36,0.45)
-            color="#"+"".join(f"{round(c*255):02x}" for c in rgb)
-            desc=d[4]
-            search=" ".join([f"Bagian {i+1} Rak",d[1],desc,d[2],s0["groupName"]," ".join(s0["aliases"])," ".join(d[3])])
-            initial=' data-extra hidden' if limit and i>=limit else ''
-            out+=f'<a class="rak-card" style="--rak:{color}" href="rak/{s0["slug"]}.html" data-shelf-search="{E(search)}"{initial}><span class="rak-text"><strong>Bagian {i+1} · Rak {E(d[1])}</strong><span class="rak-desc">{E(desc)}</span></span><span class="rak-count" title="{F(s0["n"])} novel">{F(s0["n"])}</span><span class="rak-arrow" aria-hidden="true">▸</span></a>'
-        out+='</div><p id="shelf-empty" class="empty" hidden>Tidak ada rak yang cocok. Coba kata kunci lain.</p>'
         if limit:
-            out+='<div class="rak-more"><a href="genre.html">Semua rak →</a></div>'
-        return out+'</div>'
+            palette=['#0f766e', '#a64d70', '#5265ad', '#a56832', '#477d45', '#8057a5', '#327e9b', '#b3524d', '#8a7530', '#397f78', '#a04f91', '#496fa8', '#587e3b', '#9c5c43', '#6262a5']
+            out='<div class="shelves home-shelves">'
+            for n,s0 in enumerate(shelves[:limit],1):
+                out+=f'<a class="shelf home-shelf" style="--accent:{palette[(n-1)%len(palette)]}" href="rak/{s0["slug"]}.html"><span class="zh">Rak {n}</span><b>{E(s0["name"])}</b><span class="home-shelf-desc" title="{E(s0["desc"])}">{E(s0["desc"])}</span><span class="home-shelf-bottom"><span class="home-shelf-count">{F(s0["n"])} novel</span><span aria-hidden="true">↗</span></span></a>'
+            return out+"</div>"
+        out='<div class="directory-search"><label for="shelf-search">Cari rak</label><span class="clearwrap"><input id="shelf-search" type="search" placeholder="Cari nama rak atau tema: opera, kiamat, kampus…" autocomplete="off"><button type="button" id="shelf-clear" class="clear" aria-label="Hapus pencarian rak" hidden>×</button></span><p id="shelf-info" class="small" role="status">'+F(len(shelves))+f' rak dalam {len(GROUPS)} bagian</p></div>'
+        n=0
+        for gi,(gn,_) in enumerate(GROUPS):
+            group=[s0 for s0 in shelves if s0["group"]==gi]
+            out+=f'<section class="directory-section" style="--accent:{colors[gi%len(colors)]}"><h2><span>Bagian {gi+1}</span> · {E(gn)}</h2><div class="directory-grid">'
+            for s0 in group:
+                n+=1
+                rule=", ".join(DEFS[n-1][3])
+                search=" ".join([s0["name"],s0["desc"],s0["zh"],gn," ".join(s0["aliases"]),rule])
+                out+=f'<a class="directory-card" href="rak/{s0["slug"]}.html" data-shelf-search="{E(search)}"><span class="directory-top"><b>Rak {n} · {E(s0["name"])}</b><em>{F(s0["n"])} novel</em></span><p>{E(s0["desc"])}</p><span class="directory-open">Buka rak <span aria-hidden="true">→</span></span></a>'
+            out+="</div></section>"
+        return out+'<p id="shelf-empty" class="empty" hidden>Tidak ada rak yang cocok. Coba kata kunci lain.</p>'
 
     home=f"""<section class="hero"><div class="hero-copy"><p class="kicker">KOLEKSI CERITA · GL / 百合</p>
-<h1>Temukan Cerita GL<br><span class="hero-accent">Favoritmu Berikutnya</span></h1>
+<h1>Temukan cerita<br><em>yang ingin kamu baca.</em></h1>
 <p class="lead">Novel GL dari JJWXC, tersusun dari yang paling banyak difavoritkan. Jelajahi dunia, genre, dan penulis favoritmu.</p>
 <div class="cta"><a class="btn primary" href="semua.html">Jelajahi semua novel →</a><a class="btn" href="penulis.html">Lihat penulis favorit</a></div></div>
 <div class="hero-side"><div><b>{F(len(books))}</b><span>novel di rak</span></div><div><b>{len(shelves)}</b><span>rak genre</span></div><div><b>{F(len(authors))}</b><span>penulis</span></div></div></section>
-<section class="section"><div class="sectionhead"><div><p class="kicker">PALING BANYAK DIFAVORITKAN</p><h2>Novel Terpopuler</h2></div><a href="semua.html">Lihat semua →</a></div><div class="shuffle-row"><button type="button" class="btn" id="home-shuffle">⤨ Kocok Sampul</button><span class="small">Pilih 1 buku acak dari koleksi lengkap</span></div><div id="grid" class="grid"></div></section>
-<section class="section"><div class="sectionhead"><div><p class="kicker">PILIH SUASANA</p><h2>Rak Genre</h2></div><a href="genre.html">Semua rak →</a></div>{genre_grid(8)}</section>
+<section class="section"><div class="sectionhead"><div><p class="kicker">PALING BANYAK DIFAVORITKAN</p><h2>Novel Terpopuler</h2></div><a href="semua.html">Lihat semua →</a></div><div class="shuffle-row"><button type="button" class="btn" id="home-shuffle">🎲 Kocok Sampul</button><span class="small">Pilih 1 buku acak dari koleksi lengkap</span></div><div id="grid" class="grid"></div></section>
+<section class="section"><div class="sectionhead"><div><p class="kicker">PILIH SUASANA</p><h2>Rak Genre</h2></div><a href="genre.html">Semua genre →</a></div>{genre_grid(8)}</section>
 <section class="section"><div class="sectionhead"><div><p class="kicker">BERDASARKAN TOTAL FAVORIT</p><h2>Penulis Favorit</h2></div><a href="penulis.html">Peringkat penulis →</a></div><div class="authorpreview">"""
     for rank,ai in enumerate(ranked[:8],1):
         a=authors[ai]
-        home+=f'<a class="author" href="penulis.html?a={E(quote(a["k"],safe=""))}"><span class="author-rank">{rank:02d}</span><span><b>{E(a["a"])}</b><small>{F(a["n"])} novel · {F(a["f"])} favorit</small></span><span aria-hidden="true">↗</span></a>'
+        home+=f'<a class="author" href="penulis.html?a={E(quote(a["k"],safe=""))}"><span class="author-rank">{rank:02d}</span><span><b>{E(author_display(a["a"]))}</b><small>{F(a["n"])} novel · {F(a["f"])} favorit</small></span><span aria-hidden="true">↗</span></a>'
     home+="</div></section>"
     top=books[:12]
     page("index.html","Rak JJWXC GL",home,"home","home",books=top,
@@ -417,7 +541,7 @@ def main():
          tags={str(t):tagdata[t] for b in top for t in b[7]},shelves=[{k:v for k,v in s.items() if k!="files"} for s in shelves])
 
     gopts="".join(f'<option value="{s["slug"]}">{E(s["name"])} ({F(s["n"])})</option>' for s in shelves)
-    filters=FILTERS.replace('>Semua genre</option>',f'>Semua genre ({F(len(books))})</option>').replace("{genres}",gopts).replace("{vipnote}",E(vipnote)).replace("{pages}",thickness_options(books))
+    filters=FILTERS.replace(">Semua genre</option>",f">Semua genre ({F(len(books))})</option>").replace("{genres}",gopts).replace("{vipnote}",E(vipnote)).replace("{pages}",thickness_options(books))
     page("semua.html","Semua Novel · Rak JJWXC GL",
          f'<div class="pagehead"><p class="kicker">KOLEKSI LENGKAP</p><h1>Semua Novel</h1><p class="lead">{F(len(books))} novel GL. Cari dan gabungkan filter untuk menemukan bacaanmu.</p></div>'+filters,"all","all")
     page("genre.html","Rak Genre · Rak JJWXC GL",
@@ -430,13 +554,15 @@ def main():
             elif k.startswith("@era:"):label="Era: "+k[5:]
             elif k.startswith("@cat:"):label="Kategori: "+k[5:]
             elif k.startswith("@origin:"):label="Asal: "+k[8:]
+            elif k.startswith("@t:"):label="Judul/sinopsis: "+k[3:]
             else:label=k.split(":",1)[-1].lstrip("=")
             if label not in rules:rules.append(label)
-        body=f'<div class="pagehead shelf-heading" style="--accent:{colors[s["group"]%len(colors)]}"><p class="crumb"><a href="../genre.html">Rak Genre</a> / {E(s["groupName"])}</p><h1>Bagian {g+1} · Rak {E(s["name"])}</h1><p class="lead">{E(s["desc"])}</p><p class="small"><b>{F(s["n"])} novel</b> · Aturan rak: {E(", ".join(dict.fromkeys(rules)))}</p></div>'+filters
+        body=f'<div class="pagehead shelf-heading" style="--accent:{colors[s["group"]%len(colors)]}"><p class="crumb"><a href="../genre.html">Rak Genre</a> / Bagian {s["group"]+1} · {E(s["groupName"])}</p><h1>Rak {g+1} · {E(s["name"])}</h1><p class="lead">{E(s["desc"])}</p><p class="small"><b>{F(s["n"])} novel</b> · Aturan rak: {E(", ".join(dict.fromkeys(rules)))}</p></div>'+filters
         page(f'rak/{s["slug"]}.html',s["name"]+" · Rak JJWXC GL",body,"shelf","genres",shelf=g)
 
-    body='<div class="pagehead"><p class="crumb" id="author-back">RANKING PENULIS</p><h1 id="author-title">Penulis Favorit</h1><p class="lead" id="author-lead">Penulis diurutkan berdasarkan total favorit novel GL mereka di rak ini. Pilih penulis untuk melihat semua karyanya.</p></div>'
-    body+='<section id="author-list-section"><div class="author-tools"><label>Cari penulis<input id="aq" type="search" placeholder="Nama penulis…"></label><label>Urutkan<select id="asort"><option value="3">Total favorit</option><option value="4">Total skor</option><option value="2">Jumlah novel</option></select></label></div><p id="author-info" role="status"></p><ol id="authors" class="authors"></ol><div id="author-more" class="more"></div></section>'
+    eligible_authors=[a0 for a0 in aa if a0[2]>=2]
+    body=f'<div class="pagehead author-intro"><p class="crumb" id="author-back"><a href="index.html">← Beranda</a></p><h1 id="author-title">Penulis Favorit</h1><p class="lead" id="author-lead">Penulis dengan 2 novel GL atau lebih. Pilih penulis untuk membuka rak mini berisi sampul buku, sinopsis lengkap, Kocok Sampul, dan Bandingkan.</p><div class="author-stats" id="author-stats"><div><b>{F(len(eligible_authors))}</b><span>penulis</span></div><div><b>{F(sum(a0[2] for a0 in eligible_authors))}</b><span>novel di etalase</span></div><div><b>{F(len(books))}</b><span>novel dalam koleksi</span></div></div></div>'
+    body+='<section id="author-list-section"><div class="author-searchbox"><span aria-hidden="true">⌕</span><input id="aq" type="search" aria-label="Cari penulis" placeholder="Cari penulis atau genre…"><button type="button" id="aq-clear">Hapus</button></div><div class="author-sort"><span class="chiplabel">URUTAN</span><button type="button" class="chip on" data-asort="2" aria-pressed="true">Terbanyak Karyanya</button><button type="button" class="chip" data-asort="3" aria-pressed="false">Terbanyak Disukai</button></div><p id="author-info" role="status"></p><ol id="authors" class="author-directory"></ol><div id="author-more" class="more"></div></section>'
     body+='<section id="author-books" hidden>'+filters+'</section>'
     page("penulis.html","Penulis Favorit · Rak JJWXC GL",body,"authors","authors")
     write("robots.txt","User-agent: *\nDisallow: /\n")
