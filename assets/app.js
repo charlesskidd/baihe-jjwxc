@@ -278,6 +278,30 @@ function inRange(v,spec){
  return (!a||v>=+a)&&(!b||v<=+b);
 }
 async function catalog(books){
+ if(S.mode==="authors"){
+  const params=new URLSearchParams(location.search);
+  const sorted=books.map((b,i)=>({b,i})).sort((x,y)=>(y.b[8]-x.b[8])||(y.b[9]-x.b[9])||x.i-y.i).map(x=>x.b);
+  const PAGE=24,pages=Math.max(1,Math.ceil(sorted.length/PAGE));
+  let page=Math.min(pages,Math.max(1,parseInt(params.get("page")||"1",10)||1));
+  function draw(scroll){
+   visible=new Map();
+   const start=(page-1)*PAGE;
+   $("grid").innerHTML=sorted.slice(start,start+PAGE).map((b,i)=>card(b,start+i+1)).join("")||'<div class="empty"><h2>Belum ada novel penulis ini di JJWXC</h2></div>';
+   $("more").innerHTML=pages>1?'<button class="btn" type="button" id="prev" '+(page===1?"disabled":"")+'>← Sebelumnya</button><span>Halaman '+fmt(page)+' / '+fmt(pages)+'</span><button class="btn" type="button" id="next" '+(page===pages?"disabled":"")+'>Berikutnya →</button>':'';
+   if(pages>1){
+    $("prev").onclick=()=>{page--;draw(true);};
+    $("next").onclick=()=>{page++;draw(true);};
+   }
+   const p=new URLSearchParams();
+   if(params.get("a"))p.set("a",params.get("a"));
+   if(page>1)p.set("page",String(page));
+   history.replaceState(null,"",location.pathname+(p.toString()?"?"+p.toString():"")+location.hash);
+   if(scroll)$("author-books").scrollIntoView({block:"start"});
+  }
+  draw(false);
+  document.body.dataset.ready="1";
+  return;
+ }
  const params=new URLSearchParams(location.search);
  const fields={vip:"f-vip",chap:"f-chap",words:"f-words",pages:"f-pages",status:"f-status",genre:"f-genre",sort:"f-sort",source:"f-source",match:"f-match"};
  const counts=new Map();
