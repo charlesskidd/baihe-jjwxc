@@ -867,7 +867,6 @@ async function authorList(){
     summary.className="author-source-summary";
     summary.innerHTML='<div class="author-pill"><b>JJWXC: '+fmt(a[2])+' judul</b></div><div class="author-pill secondary"><b>52shuku: '+fmt(a[9])+' judul</b></div><div class="author-pill cmp-count"><b id="author-both-count">Ada di keduanya: …</b></div>';
     $("author-lead").after(summary);
-    $("author-compare-head").hidden=false;
    const maps=await Promise.all([get("data/manifest.json"),get("data/tags.json")]);
    M=maps[0];T=maps[1];G=M.shelves;
    const books=await loadFiles(M.chunks);
