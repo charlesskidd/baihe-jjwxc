@@ -43,7 +43,7 @@ function card(b,rank){
  const chosen=CMP.some(c=>c.b[0]===b[0]);
  return '<article class="book buku" data-id="'+esc(b[0])+'">'+
  '<button class="sampul sampul-jj '+(cv?"sampul-jj-foto":"sampul-jj-teks")+'" type="button" data-open="'+esc(b[0])+'" aria-label="Buka sinopsis '+esc(title)+'">'+
- (cv?'<img src="'+esc(cv)+'" alt="" loading="lazy" referrerpolicy="no-referrer">':'')+
+ (cv?'<img src="'+esc(cv)+'" data-cover-id="'+esc(b[0])+'" alt="" loading="lazy" referrerpolicy="no-referrer">':'')+
  '<span class="kartu-teks"><span class="kartu-judul">'+esc(title)+'</span>'+
  '<span class="kartu-zh" lang="zh">'+esc(b[1])+'</span>'+
  '<span class="kartu-penulis">'+esc(a?a[1]:"Penulis tidak tercatat")+'</span>'+
@@ -53,7 +53,15 @@ function card(b,rank){
 }
 function coverFailed(img){
  if(!(img instanceof HTMLImageElement))return;
- const el=img.closest(".sampul-jj");if(!el)return;
+ const el=img.closest(".sampul-jj");
+ const id=img.getAttribute("data-cover-id")||"";
+ if(!el&&!id)return;
+ if(/^\d+$/.test(id)&&!img.dataset.coverFallback){
+  img.dataset.coverFallback="1";
+  const fallback="https://i9-static.jjwxc.net/novelimage.php?novelid="+id;
+  if(img.getAttribute("src")!==fallback){img.src=fallback;return;}
+ }
+ if(!el){img.remove();return;}
  img.remove();el.classList.remove("sampul-jj-foto");el.classList.add("sampul-jj-teks");
 }
 document.addEventListener("error",e=>coverFailed(e.target),true);
@@ -167,7 +175,7 @@ function randomOpen(books,previous){
   const x=frames[i],c=colors[hash(String(x[0]))%colors.length];
   const cv=/^https?:\/\//i.test(x[21]||"")?x[21]:"";
   stage.innerHTML='<div class="kc-cv" style="--c1:'+c[0]+';--c2:'+c[0]+'">'+
-   (cv?'<img src="'+esc(cv)+'" alt="" referrerpolicy="no-referrer" onerror="this.remove()">':'')+
+   (cv?'<img src="'+esc(cv)+'" data-cover-id="'+esc(x[0])+'" alt="" referrerpolicy="no-referrer">':'')+
    '<span class="kc-t">'+esc(displayTitle(x))+'</span><span class="kc-a">'+esc(authorName(x[3]))+'</span><span class="kc-p">'+fmt(pageCount(x))+' halaman</span></div>';
   i++;
   if(i<frames.length){setTimeout(step,112);return;}
@@ -231,7 +239,7 @@ async function openDetail(id,isRandom=false,record=null){
  const author=d.a||authorName(b[3]);
  const mainTag=b[7].length?tagText(b[7][0]):b[16];
  body.innerHTML='<div class="dm-scroll">'+
- '<div class="dm-head"><div class="dm-cover" style="background:'+c+'"><span>'+esc(displayTitle(b).slice(0,2))+'</span>'+(cv?'<img src="'+esc(cv)+'" alt="" referrerpolicy="no-referrer" onerror="this.remove()">':'')+'</div>'+
+ '<div class="dm-head"><div class="dm-cover" style="background:'+c+'"><span>'+esc(displayTitle(b).slice(0,2))+'</span>'+(cv?'<img src="'+esc(cv)+'" data-cover-id="'+esc(b[0])+'" alt="" referrerpolicy="no-referrer">':'')+'</div>'+
  '<div class="dm-heading"><h2 id="dlg-title">'+esc(displayTitle(b))+'</h2><p class="dm-original"><span lang="zh">'+esc(b[1])+'</span>'+(d.p&&d.p!==b[1]?' · '+esc(d.p):'')+'</p>'+
  '<p class="byline">Penulis: <a href="'+esc(authorURL(b[3]))+'">'+esc(author)+'</a></p></div></div>'+
  '<div class="dm-chips">'+[b[6],mainTag].filter(Boolean).map(x=>'<span>'+esc(x)+'</span>').join("")+'</div>'+

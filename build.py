@@ -233,6 +233,31 @@ def main():
     recs,extra,new=S.load_all()
     import page_backfill
     backfilled=page_backfill.apply(recs,J,S)
+    # Hold back unpublished crawler records that were not part of this merge.
+    holdback_path=BASE+"/jjwxc_gl/unpublished_before_benzenbu.json"
+    held_back={}
+    if os.path.exists(holdback_path):
+        with open(holdback_path,encoding="utf-8") as f: holdback_ids=json.load(f)
+        for hid in holdback_ids:
+            if hid in recs:held_back[hid]=recs.pop(hid)
+    # Merged benzenbu dataset; existing sources always take precedence.
+    merged_path=BASE+"/jjwxc_gl/benzenbu_merged.json.gz"
+    if os.path.exists(merged_path):
+        import gzip
+        with gzip.open(merged_path,"rt",encoding="utf-8") as f: merged_records=json.load(f)
+        existing_keys={(N(r.get("title_zh")),N(r.get("author"))) for r in recs.values()}
+        for mr in merged_records:
+            mk=(N(mr.get("title_zh")),N(mr.get("author")))
+            mid=str(mr["novel_id"])
+            if mid in recs or mk in existing_keys or "百合" not in str(mr.get("type_zh") or ""):continue
+            mr=dict(mr)
+            if "*" in str(mr.get("author") or "") and mr.get("author_id"):
+                if "_author_names_before_merge" not in locals():
+                    _author_names_before_merge={str(v.get("author_id")):v.get("author") for v in recs.values() if v.get("author_id") and v.get("author") and "*" not in v.get("author")}
+                mr["author"]=_author_names_before_merge.get(str(mr["author_id"]),mr["author"])
+            recs[mid]=mr;existing_keys.add(mk)
+            for tz,tid in zip(mr.get("tags_zh") or [],mr.get("tags_id") or []):
+                if tid:S.TAGMAP.setdefault(tz,tid)
     items,live=P.shuku52_items()
     idx=J.build_52_index(items)
     aliases=json.load(open(SITE+"/scripts/aliases.json",encoding="utf-8"))
@@ -241,6 +266,13 @@ def main():
             aliases["tags"].setdefault(z,[])
             if v not in aliases["tags"][z]: aliases["tags"][z].append(v)
 
+    # Merged benzenbu tag aliases
+    for mr in recs.values():
+        if mr.get("merged_from"):
+            for tz,tid in zip(mr.get("tags_zh") or [],mr.get("tags_id") or []):
+                if tid:
+                    aliases["tags"].setdefault(tz,[])
+                    if tid not in aliases["tags"][tz]:aliases["tags"][tz].append(tid)
     reverse={}
     for z,vs in aliases["tags"].items():
         for v in vs: reverse.setdefault(N(v),z)
@@ -505,6 +537,8 @@ def main():
         if vip is None:
             vb=VIP_BACKFILL.get(nid)
             if vb in (True,False): vip=vb
+        # Merged benzenbu VIP remains unknown
+        if r.get("merged_from"):vip=None
         vip=1 if vip is True else (0 if vip is False else None)
         if vip==0 and not num(r.get("chapter_count")): vip=None
         d=i//300
@@ -624,7 +658,8 @@ def main():
         except (OSError,ValueError,AttributeError): pass
     dump("assets/s52sim/keys.json",sorted(keys))
     import jjwxc_lookup
-    jjwxc_lookup.build(BASE,recs,books,aa,kept,removed_short,excluded,idx,J,S,dump)
+    lookup_recs=dict(held_back);lookup_recs.update(recs)
+    jjwxc_lookup.build(BASE,lookup_recs,books,aa,kept,removed_short,excluded,idx,J,S,dump)
     version=hashlib.sha256((json.dumps([books,tagdata,aa],ensure_ascii=False,separators=(",",":"))+
         "".join(open(SITE+"/assets/"+f,encoding="utf-8").read() for f in ["app.js","style.css","s52.json","s52_authors.json"] if os.path.exists(SITE+"/assets/"+f))+"".join(open(f,encoding="utf-8").read() for f in sorted(glob.glob(SITE+"/data/compare/*.json")+glob.glob(SITE+"/assets/s52sim/*.json")+glob.glob(SITE+"/data/jjlookup/*.json")+glob.glob(SITE+"/data/jjsim/*.json")))).encode()).hexdigest()[:12]
     dump("data/manifest.json",{"n":len(books),"chunks":chunks,"shelves":shelves,"updated":updated,"vip_known":vip_known,"authors":len(authors),"v":version})
