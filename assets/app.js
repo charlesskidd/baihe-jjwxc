@@ -812,7 +812,7 @@ async function authorList(){
      }
      visible=new Map();
      const cards=item.ids.map(id=>books.get(String(id))).filter(Boolean);
-     result.innerHTML=heading+chips+'<div class="grid" id="genre-similar-grid">'+cards.map((b,i)=>card(b,i+1)).join("")+'</div>';
+     result.innerHTML=heading+chips+'<div class="grid" id="grid">'+cards.map((b,i)=>card(b,i+1)).join("")+'</div>';
     }catch(e){
      if(token!==seq)return;
      hideDirectory();result.hidden=false;
