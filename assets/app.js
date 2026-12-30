@@ -59,7 +59,7 @@ function coverFailed(img){
 document.addEventListener("error",e=>coverFailed(e.target),true);
 
 let CMP=[];
-try{const saved=JSON.parse(localStorage.getItem("jjwxc-gl-compare")||"[]");if(Array.isArray(saved))CMP=saved.filter(c=>c&&c.b&&/^\d+$/.test(c.b[0])).slice(0,2);}catch(e){}
+try{const saved=JSON.parse(localStorage.getItem("jjwxc-gl-compare")||"[]");if(Array.isArray(saved))CMP=saved.filter(c=>c&&c.b&&/^\d+$/.test(c.b[0])&&pageCount(c.b)>=50).slice(0,2);}catch(e){}
 const tray=document.createElement("aside");tray.id="compare-tray";tray.setAttribute("aria-label","Novel untuk dibandingkan");tray.hidden=true;
 document.body.appendChild(tray);
 const cmpDialog=document.createElement("dialog");cmpDialog.id="compare-dialog";cmpDialog.setAttribute("aria-labelledby","compare-title");
@@ -288,6 +288,15 @@ async function catalog(books){
   const shard=String((h>>>0)%64).padStart(2,"0");
   const data=(await get("data/compare/"+shard+".json"))[String(a[0])]||{both:[],only52:[]};
   const current=new Map(books.map(b=>[String(b[0]),b]));
+  {
+   const both=[],only52=[...data.only52];
+   for(const pair of data.both){
+    const b=current.get(String(pair[0].id));
+    const pages=b?pageCount(b):Number(pair[0].p)||0;
+    if(pages>=50&&(!pair[2]||b))both.push(pair);else only52.push(pair[1]);
+   }
+   data={both,only52};
+  }
   const paired=new Set(data.both.filter(x=>x[2]).map(x=>String(x[0].id)));
   const sorted=books.filter(b=>!paired.has(String(b[0]))).map((b,i)=>({b,i}))
    .sort((x,y)=>(y.b[8]-x.b[8])||(y.b[9]-x.b[9])||x.i-y.i).map(x=>x.b);
@@ -811,7 +820,7 @@ async function authorList(){
       for(const [id,b] of Object.entries(shard.b))books.set(id,b);
      }
      visible=new Map();
-     const cards=item.ids.map(id=>books.get(String(id))).filter(Boolean);
+     const cards=item.ids.map(id=>books.get(String(id))).filter(b=>b&&pageCount(b)>=50);
      result.innerHTML=heading+chips+'<div class="grid" id="grid">'+cards.map((b,i)=>card(b,i+1)).join("")+'</div>';
     }catch(e){
      if(token!==seq)return;

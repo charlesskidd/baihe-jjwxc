@@ -387,6 +387,13 @@ def main():
                 if not seen[key].get(field) and r.get(field):seen[key][field]=r[field]
     kept=unique
 
+    # Owner rule: only novels displayed with at least 50 pages appear anywhere.
+    before_pages=len(kept)
+    removed_short={str(r["novel_id"]) for r in kept if r["_pages"]<50}
+    kept=[r for r in kept if r["_pages"]>=50]
+    excluded_short_count=before_pages-len(kept)
+    removed_short.difference_update(str(r["novel_id"]) for r in kept)
+
     name_ids=collections.defaultdict(collections.Counter)
     for r in kept:
         if r.get("author_id"): name_ids[N(r.get("author"))][str(r["author_id"])]+=1
@@ -559,7 +566,7 @@ def main():
                       [t0 for t0,_ in info["tags"].most_common(3)]])
     build_s52(books,aa)
     import author_compare
-    author_compare.build(BASE,books,aa,dump,J)
+    author_compare.build(BASE,books,aa,dump,J,removed_short=removed_short)
     dump("data/authors.json",aa)
     dump("data/tags.json",tagdata)
     import s52_similarity
@@ -678,7 +685,7 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
     open(SITE+"/.nojekyll","a").close()
     write("README.md","# Rak JJWXC GL\n\nSitus statis katalog novel GL JJWXC. Semua halaman memakai noindex, nofollow.\n\n## Membangun ulang\n\nSetelah data koleksi bertambah, jalankan dari root repo:\n\n    python3 build.py\n\nDefault sumber lokal: /workspace/baihe. Skrip hanya membaca data lokal; tidak mengambil data baru atau mengunggah perubahan.\n\nPratinjau:\n\n    python3 -m http.server 8765 --directory /workspace/baihe/jjwxc-gl\n")
     os.makedirs(BASE+"/jjwxc-gl-build",exist_ok=True)
-    stats={"novels":len(books),"sources":dict(collections.Counter(r["origin_set"] for r in kept)),"excluded_52":len(excluded),
+    stats={"novels":len(books),"excluded_short":excluded_short_count,"sources":dict(collections.Counter(r["origin_set"] for r in kept)),"excluded_52":len(excluded),
            "covers":sum(bool(b[21]) for b in books),"translated_titles":sum(bool(b[2]) for b in books),"authors":len(authors),"vip_known":vip_known,"pages":len(pages),"shelves":{s["slug"]:s["n"] for s in shelves},"updated":updated}
     with open(BASE+"/jjwxc-gl-build/build_stats.json","w") as f: json.dump(stats,f,ensure_ascii=False,indent=2)
     with open(BASE+"/jjwxc-gl-build/excluded_52.json","w") as f: json.dump(excluded,f,ensure_ascii=False)

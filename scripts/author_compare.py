@@ -46,7 +46,7 @@ def cover(u):
     if u.startswith("//"): u = "https:" + u
     return u if re.match(r"^https?://", u, re.I) else ""
 
-def build(base, books, aa, dump, J):
+def build(base, books, aa, dump, J, removed_short=()):
     root = os.path.join(base, "jjwxc-gl")
     sf = os.path.join(root, "assets", "s52_authors.json")
     source = load(sf)
@@ -166,7 +166,14 @@ def build(base, books, aa, dump, J):
         pairs = {}
         index = [collections.defaultdict(list), collections.defaultdict(list)]
         current_ids = {str(b[0]) for b in current[ai]}
+        displayed = {str(b[0]): (number(b[22]) if b[22] is not None else (max(1, int(b[4]/3000+0.5)) if b[4] else 0)) for b in current[ai]}
         for nid, r in records[ai].items():
+            if nid in displayed:
+                r["p"] = displayed[nid]
+            pages = number(r.get("p")) or (round(number(r.get("w"))/3000) if number(r.get("w")) else 0)
+            # Unmatched 52shuku works remain visible as 52shuku-only rows.
+            if pages < 50 or (nid in removed_short and nid not in displayed):
+                continue
             for idx, fn in enumerate((normalize, loose)):
                 k = fn(r["z"])
                 if k: idx and None

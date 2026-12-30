@@ -348,10 +348,24 @@ def build(base, books, aa, kept, tagdata, shelves, genres, dump):
         fn.restype=None
         fn(len(queries),N,K,*[ctypes.c_void_p(a.ctypes.data) for a in arrays])
 
+    own={}
+    for r in kept:
+        typ=r.get("type_zh") or ""
+        parts=typ.split("-")
+        if typ and (len(parts)<2 or parts[1]!="百合"):continue
+        if r.get("origin_set")=="baru" and r.get("orientation")!="百合":continue
+        if not typ and r.get("origin_set")!="charlesskidd-jjwxc":continue
+        own[str(r["novel_id"])]=True
+    allowed=set()
+    for i,b in enumerate(books):
+        pages=int(float(b[22] or 0)) if b[22] is not None else (max(1,int(b[4]/3000+0.5)) if b[4] else 0)
+        if pages>=50 and (str(b[0]) in own or (not kept and b is not None)):
+            allowed.add(i)
+
     shards=collections.defaultdict(dict)
     used=set()
     for qi,q in enumerate(queries):
-        ids=[int(i) for i in out[qi] if i>=0]
+        ids=[int(i) for i in out[qi] if i>=0 and int(i) in allowed]
         used.update(ids)
         scores=collections.defaultdict(float)
         qg=set(q["genres"])-popular_slug
