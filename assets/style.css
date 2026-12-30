@@ -332,3 +332,70 @@ main[hidden],main>[hidden]{display:none!important}
 .home-cek52-go{display:flex;align-items:center;justify-content:center;min-height:44px;padding:10px 16px;border-radius:12px;background:#0f766e;color:#fff;font-size:14px;font-weight:700;white-space:nowrap}
 .home-cek52-card:hover{border-color:#0f766e;background:#f0fdfa}
 @media(min-width:650px){.home-cek52-card{flex-direction:row;align-items:center;justify-content:space-between;gap:28px;padding:26px 30px}.home-cek52-go{flex:none}}
+
+/* ---------- Kocok Sampul Pilihan ---------- */
+.ksp-card{display:flex;flex-direction:column;gap:20px;padding:18px;background:#fff;border:1px solid #cfe2dd;border-radius:16px;box-shadow:var(--shadow);color:var(--ink);min-width:0}
+.ksp-card .kicker{margin:0 0 4px;color:var(--dark)}
+.ksp-card h2{margin:0 0 8px;font-size:24px;color:var(--dark)}
+.ksp-intro{margin:0;color:var(--muted);font-size:14px;line-height:1.6}
+.ksp-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+.ksp-grid>*, .ksp-card label{min-width:0}
+.ksp-grid>label,.ksp-label{display:block;font-size:13px;font-weight:700;color:var(--ink)}
+.ksp-card select,.ksp-card input{display:block;width:100%;min-width:0;min-height:44px;border:1px solid #cfe2dd;border-radius:10px;background:#fff;color:var(--ink);padding:9px 11px;font-size:16px}
+.ksp-grid>label select{margin-top:6px}
+.ksp-chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:7px}
+.ksp-chips:empty{display:none}
+.ksp-chip{display:inline-flex;align-items:center;justify-content:center;gap:5px;max-width:100%;border:1px solid #dce8e5;background:#fff;color:var(--ink);border-radius:100px;padding:6px 11px;min-height:34px;font-size:12px;font-weight:600;line-height:1.3;text-align:center;overflow-wrap:anywhere}
+.ksp-chip small{font-size:11px;font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums}
+.ksp-chip:hover{background:var(--soft);border-color:#0f766e}
+.ksp-chip.on{background:#0f766e;border-color:#0f766e;color:#fff}
+.ksp-chip.on small{color:#fff}
+.ksp-chip.excluded{background:#f7e9e9;border-color:#e8cdcd;color:#8e4141}
+.ksp-tag-section,.ksp-exclude,.ksp-bottom,.ksp-result{border-top:1px solid var(--line);padding-top:18px;min-width:0}
+.ksp-tag-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.ksp-match{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted);max-width:100%}
+.ksp-card .ksp-match select{width:auto;max-width:100%;min-height:36px;padding:5px 8px;font-size:12px}
+.ksp-search{position:relative;margin-top:12px}
+.ksp-tag-results{position:absolute;z-index:10;left:0;right:0;top:calc(100% + 5px);max-height:250px;overflow-y:auto;background:#fff;border:1px solid #cfe2dd;border-radius:12px;box-shadow:var(--shadow-lg);padding:5px}
+.ksp-tag-option{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;text-align:left;border:0;border-radius:8px;background:#fff;padding:10px 11px;min-height:42px;font-size:13px}
+.ksp-tag-option:hover,.ksp-tag-option:focus-visible,.ksp-tag-option.on{background:var(--soft);color:var(--dark)}
+.ksp-tag-option small,.ksp-tag-results p{color:var(--muted);font-size:12px}
+.ksp-tag-results p{margin:0;padding:9px 11px}
+.ksp-exclude-row{display:flex;gap:8px;margin-top:7px}
+.ksp-exclude-row input{flex:1;width:0}
+.ksp-hint{margin:6px 0 0;color:var(--muted);font-size:12px}
+.ksp-bottom{display:flex;flex-direction:column;gap:12px}
+.ksp-summary{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.ksp-summary strong{font-size:18px;color:var(--dark)}
+.ksp-reset{border:0;background:transparent;color:var(--dark);padding:6px 4px;min-height:36px;font-size:13px;font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.ksp-empty{margin:0;color:#8e4141;font-size:13px}
+.ksp-btn{display:flex;align-items:center;justify-content:center;min-height:44px;padding:10px 14px;border:1px solid #cfe2dd;border-radius:12px;background:#fff;color:#0f766e;font-size:14px;font-weight:700;text-align:center;line-height:1.35;text-decoration:none}
+.ksp-btn:hover:not(:disabled){background:var(--soft)}
+.ksp-btn.primary{background:#0f766e;border-color:#0f766e;color:#fff}
+.ksp-btn.primary:hover:not(:disabled){background:#115e59}
+.ksp-result{scroll-margin-top:110px}
+.ksp-book{display:grid;grid-template-columns:104px minmax(0,1fr);gap:14px;align-items:start;padding:14px;background:#f8fcfb;border:1px solid #dcebe7;border-radius:14px}
+.ksp-cover{position:relative;width:100%;aspect-ratio:3/4;overflow:hidden;border-radius:4px 9px 9px 4px;display:flex;align-items:center;justify-content:center;padding:8px;text-align:center;color:#fff;font-size:13px;font-weight:700;box-shadow:2px 3px 10px rgba(22,48,51,.14)}
+.ksp-cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#fff}
+.ksp-book-info{min-width:0;overflow-wrap:anywhere}
+.ksp-book h3{font-size:19px;line-height:1.25;margin:0 0 5px;color:var(--ink)}
+.ksp-book h3:focus{outline:none}
+.ksp-zh{margin:0 0 8px;color:var(--muted);font-size:13px}
+.ksp-author,.ksp-meta{margin:0 0 5px;font-size:13px}
+.ksp-meta{color:var(--dark);font-weight:600}
+.ksp-result-tags{display:flex;flex-wrap:wrap;gap:5px;margin-top:9px}
+.ksp-result-tags span{background:var(--soft);border:1px solid #dcebe7;color:var(--dark);border-radius:100px;padding:3px 8px;font-size:11px;overflow-wrap:anywhere}
+.ksp-synopsis{grid-column:1/-1;margin:0;font-size:14px;line-height:1.65;color:var(--ink);overflow-wrap:anywhere;white-space:pre-line}
+.ksp-result-actions{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.ksp-result-actions #ksp-detail{grid-column:1/-1}
+@media(max-width:360px){.ksp-book{grid-template-columns:84px minmax(0,1fr);gap:10px;padding:10px}.ksp-card{padding:14px}}
+@media(min-width:650px){
+ .ksp-card{padding:26px 30px}
+ .ksp-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 24px}
+ .ksp-book{grid-template-columns:160px minmax(0,1fr);grid-template-rows:auto 1fr auto;gap:12px 22px;padding:20px}
+ .ksp-cover{grid-row:1/4}
+ .ksp-book h3{font-size:23px}
+ .ksp-synopsis,.ksp-result-actions{grid-column:2}
+ .ksp-result-actions{grid-template-columns:repeat(3,minmax(0,1fr));align-self:end}
+ .ksp-result-actions #ksp-detail{grid-column:auto}
+}
