@@ -258,6 +258,16 @@ def main():
             recs[mid]=mr;existing_keys.add(mk)
             for tz,tid in zip(mr.get("tags_zh") or [],mr.get("tags_id") or []):
                 if tid:S.TAGMAP.setdefault(tz,tid)
+    updates_path=BASE+"/jjwxc_gl/benzenbu_updates.json.gz"
+    if os.path.exists(updates_path):
+        import gzip
+        with gzip.open(updates_path,"rt",encoding="utf-8") as f: benzo_updates=json.load(f)
+        for uid,changes in benzo_updates.items():
+            if uid in recs and recs[uid].get("origin_set")=="benzenbu-istimewa":
+                recs[uid]=dict(recs[uid]);recs[uid].update(changes)
+                recs[uid]["_benzenbu_updated_fields"]=list(changes)
+                for tz,tid in zip(recs[uid].get("tags_zh") or [],recs[uid].get("tags_id") or []):
+                    if tid:S.TAGMAP.setdefault(tz,tid)
     items,live=P.shuku52_items()
     idx=J.build_52_index(items)
     aliases=json.load(open(SITE+"/scripts/aliases.json",encoding="utf-8"))
@@ -396,7 +406,7 @@ def main():
             title=next((v for v in candidates if valid_translation(v)),"")
         if not title and original and not chinese(original) and not is_english(original):title=original
         r["title_id"]=title
-        if str(nid) in TEXT_OVERRIDES.get("titles",{}): r["title_id"]=TEXT_OVERRIDES["titles"][str(nid)]
+        if str(nid) in TEXT_OVERRIDES.get("titles",{}) and "title_id" not in r.get("_benzenbu_updated_fields",[]): r["title_id"]=TEXT_OVERRIDES["titles"][str(nid)]
         w=num(r.get("word_count"))
         r["_pages"]=num(r.get("page_estimate")) or (max(1,round(w/3000)) if w else 0)
 
@@ -549,7 +559,7 @@ def main():
                       r.get("free_chapter_count") if vip is not None else None,
                       d,r.get("era_id") or "",CATEGORY_ID.get(r.get("category") or "") or translations.get(r.get("category") or "") or r.get("category") or "",1 if r.get("origin_set")=="baru" else 0,published.get(nid,""),i,1 if nid in popular else 0,
                       r.get("cover_url") or "",r["_pages"]])
-        if str(nid) in TEXT_OVERRIDES.get("synopses",{}): r["synopsis_id"]=TEXT_OVERRIDES["synopses"][str(nid)]
+        if str(nid) in TEXT_OVERRIDES.get("synopses",{}) and "synopsis_id" not in r.get("_benzenbu_updated_fields",[]): r["synopsis_id"]=TEXT_OVERRIDES["synopses"][str(nid)]
         details[d][nid]={"z":r.get("synopsis_zh") or "","i":r.get("synopsis_id") or "",
                          "v":(r.get("viewpoint_id") if r.get("viewpoint_id") and not chinese(r.get("viewpoint_id")) else translations.get(str(r.get("viewpoint") or r.get("viewpoint_id") or "").strip(),"") or r.get("viewpoint_id") or ""),
                          "o":r.get("one_line_id") or "",
