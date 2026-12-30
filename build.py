@@ -296,6 +296,20 @@ def main():
         "Ringan":"轻松","Drama Serius":"正剧","Slice of Life":"日常","Kiamat":"末世"
     }.items()})
 
+    # Owner-confirmed duplicates already on 52shuku under different titles.
+    confirmed_path=SITE+"/scripts/confirmed_52_duplicates.json"
+    confirmed_52={}
+    if os.path.exists(confirmed_path):
+        with open(confirmed_path,encoding="utf-8") as f:confirmed_52=json.load(f)
+    repaired_path=SITE+"/scripts/repaired_synopses.json"
+    REPAIRED_SYNOPSES={}
+    if os.path.exists(repaired_path):
+        with open(repaired_path,encoding="utf-8") as f:REPAIRED_SYNOPSES=json.load(f)
+    if REPAIRED_SYNOPSES:
+        from synopsis_loops import loops as repetition_loops, ZH as synopsis_zh
+        for rid,text in REPAIRED_SYNOPSES.items():
+            if not isinstance(text,str) or not text.strip() or repetition_loops(text) or synopsis_zh.search(text):
+                raise RuntimeError("Invalid repaired synopsis: "+str(rid))
     excluded=[]; kept=[]
     for nid,r in recs.items():
         typ=r.get("type_zh") or ""
@@ -304,7 +318,7 @@ def main():
         if r.get("origin_set")=="baru" and r.get("orientation")!="百合": continue
         if not typ and r.get("origin_set")!="charlesskidd-jjwxc": continue
         kind,hit=J.match_52(r.get("title_zh",""),r.get("author",""),idx)
-        if kind in P.EXCLUDED_MATCHES:
+        if kind in P.EXCLUDED_MATCHES and str(nid) not in confirmed_52:
             excluded.append({"novel_id":nid,"title_zh":r.get("title_zh",""),"author":r.get("author",""),"match_52":hit["url"],"kind":kind})
             continue
         r=dict(r)
@@ -468,9 +482,29 @@ def main():
     excluded_short_count=before_pages-len(kept)
     removed_short.difference_update(str(r["novel_id"]) for r in kept)
 
+    for r in kept:
+        rid=str(r["novel_id"])
+        if rid in REPAIRED_SYNOPSES:r["synopsis_id"]=REPAIRED_SYNOPSES[rid]
+
     name_ids=collections.defaultdict(collections.Counter)
     for r in kept:
         if r.get("author_id"): name_ids[N(r.get("author"))][str(r["author_id"])]+=1
+    # Move confirmed duplicates out of every main-catalog output, preserving
+    # their fully resolved metadata for the author comparison pages.
+    comparison_only=[]
+    for r in kept:
+        nid=str(r["novel_id"])
+        aid=str(r.get("author_id") or "")
+        name=r.get("author") or "Penulis tidak diketahui"
+        if not aid and name_ids.get(N(name)):aid=name_ids[N(name)].most_common(1)[0][0]
+        r["_author_key"]=aid or "name:"+N(name)
+        if nid in confirmed_52:comparison_only.append(r)
+    kept=[r for r in kept if str(r["novel_id"]) not in confirmed_52]
+    # Also record confirmed duplicates that may currently fall below the page limit.
+    for nid,c in confirmed_52.items():
+        r=recs.get(nid,{})
+        excluded.append({"novel_id":nid,"title_zh":r.get("title_zh") or c["jjwxc_title_zh"],
+                         "author":r.get("author") or "","match_52":c["shuku_url"],"kind":"confirmed_synopsis_duplicate"})
     authors=[]; author_map={}
     counts=collections.Counter(t for r in kept for t in r["tags_zh"])
     tags=sorted(counts,key=lambda t:(-counts[t],t))
@@ -562,12 +596,20 @@ def main():
                       d,r.get("era_id") or "",CATEGORY_ID.get(r.get("category") or "") or translations.get(r.get("category") or "") or r.get("category") or "",1 if r.get("origin_set")=="baru" else 0,published.get(nid,""),i,1 if nid in popular else 0,
                       r.get("cover_url") or "",r["_pages"]])
         if str(nid) in TEXT_OVERRIDES.get("synopses",{}) and "synopsis_id" not in r.get("_benzenbu_updated_fields",[]): r["synopsis_id"]=TEXT_OVERRIDES["synopses"][str(nid)]
+        if str(nid) in REPAIRED_SYNOPSES:r["synopsis_id"]=REPAIRED_SYNOPSES[str(nid)]
         details[d][nid]={"z":r.get("synopsis_zh") or "","i":r.get("synopsis_id") or "",
                          "v":(r.get("viewpoint_id") if r.get("viewpoint_id") and not chinese(r.get("viewpoint_id")) else translations.get(str(r.get("viewpoint") or r.get("viewpoint_id") or "").strip(),"") or r.get("viewpoint_id") or ""),
                          "o":r.get("one_line_id") or "",
                          "p":romanize(r.get("title_zh") or ""),
                          "a":author_display(authors[ai]["a"]),
                          "m":bool(r.get("synopsis_missing_on_source"))}
+
+    # Preserve author pages even when every catalog novel by that author is a duplicate.
+    for r in comparison_only:
+        key=r["_author_key"]
+        if key not in author_map:
+            author_map[key]=len(authors)
+            authors.append({"k":key,"a":r.get("author") or "Penulis tidak diketahui","n":0,"f":0,"sc":0})
 
     # Keep only shelves with at least 20 novels and remap every book's indices.
     fallback_i=next(i for i,d in enumerate(DEFS) if "@fallback:*" in d[3])
@@ -651,6 +693,11 @@ def main():
         for t in b[7]:
             row=tagdata[t]
             aterms[b[3]].update([row[0],row[1]]+list(row[2] or []))
+    for r in comparison_only:
+        ai=author_map[r["_author_key"]]
+        aterms[ai].add(r.get("title_zh") or "");aterms[ai].add(r.get("title_id") or "")
+        c=confirmed_52[str(r["novel_id"])]
+        aterms[ai].add(c["shuku_title_zh"]);aterms[ai].add(c["shuku_title_id"])
     dump("data/author_terms.json",[" | ".join(sorted(x for x in a if x)) for a in aterms])
     for i,info in enumerate(author_info):
         pages0=info["pages"]
@@ -658,7 +705,15 @@ def main():
                       [t0 for t0,_ in info["tags"].most_common(3)]])
     build_s52(books,aa)
     import author_compare
-    author_compare.build(BASE,books,aa,dump,J,removed_short=removed_short)
+    comparison_records=[]
+    for r in comparison_only:
+        comparison_records.append({"author_index":author_map[r["_author_key"]],"record":{
+            "novel_id":str(r["novel_id"]),"title_zh":r.get("title_zh") or "",
+            "title_id":r.get("title_id") or "","author":aa[author_map[r["_author_key"]]][1],
+            "cover_url":r.get("cover_url") or "","favorites":num(r.get("favorites")),
+            "score":num(r.get("score")),"word_count":num(r.get("word_count")),
+            "page_estimate":r["_pages"],"status":r.get("status") or ""}})
+    author_compare.build(BASE,books,aa,dump,J,removed_short=removed_short,comparison_records=comparison_records)
     dump("data/authors.json",aa)
     dump("data/tags.json",tagdata)
     import s52_similarity
@@ -734,7 +789,7 @@ def main():
 <h1>Temukan Cerita GL<br><span class="hero-accent">Favoritmu Berikutnya</span></h1>
 <p class="lead">Novel GL dari JJWXC, tersusun dari yang paling banyak difavoritkan. Jelajahi dunia, genre, dan penulis favoritmu.</p>
 <div class="cta"><a class="btn primary" href="semua.html">Jelajahi semua novel →</a><a class="btn" href="penulis.html">Lihat penulis favorit</a></div></div>
-<div class="hero-side"><div><b>{F(len(books))}</b><span>novel di rak</span></div><div><b>{len(shelves)}</b><span>rak genre</span></div><div><b>{F(len(authors))}</b><span>penulis</span></div></div></section>
+<div class="hero-side"><div><b>{F(len(books))}</b><span>novel di rak</span></div><div><b>{len(shelves)}</b><span>rak genre</span></div><div><b>{F(sum(1 for a in authors if a["n"]>0))}</b><span>penulis</span></div></div></section>
 <section class="section"><div class="sectionhead"><div><p class="kicker">PALING BANYAK DIFAVORITKAN</p><h2>Novel Terpopuler</h2></div><a href="semua.html">Lihat semua →</a></div><div class="shuffle-row"><button type="button" class="btn" id="home-shuffle">🎲 Kocok Sampul</button><span class="small">Pilih 1 buku acak dari koleksi lengkap</span></div><div id="grid" class="grid"></div></section>
 <section class="section"><div class="sectionhead"><div><p class="kicker">PILIH SUASANA</p><h2>Rak Genre</h2></div><a href="genre.html">Semua genre →</a></div>{genre_grid(8)}</section>
 <section class="section"><div class="sectionhead"><div><p class="kicker">BERDASARKAN TOTAL FAVORIT</p><h2>Penulis Favorit</h2></div><a href="penulis.html">Peringkat penulis →</a></div><div class="authorpreview">"""

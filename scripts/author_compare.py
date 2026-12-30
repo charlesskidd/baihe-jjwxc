@@ -46,7 +46,7 @@ def cover(u):
     if u.startswith("//"): u = "https:" + u
     return u if re.match(r"^https?://", u, re.I) else ""
 
-def build(base, books, aa, dump, J, removed_short=()):
+def build(base, books, aa, dump, J, removed_short=(), comparison_records=()):
     root = os.path.join(base, "jjwxc-gl")
     sf = os.path.join(root, "assets", "s52_authors.json")
     source = load(sf)
@@ -134,6 +134,21 @@ def build(base, books, aa, dump, J, removed_short=()):
              "cover_url":b[21], "favorites":b[8], "score":b[9], "word_count":b[4],
              "page_estimate":b[22], "status":b[6]}, True)
 
+    confirmed_path = os.path.join(base, "jjwxc-gl", "scripts", "confirmed_52_duplicates.json")
+    confirmed = load(confirmed_path) or {}
+    comparison_by_author = collections.defaultdict(dict)
+    for item in comparison_records:
+        ai = item["author_index"]
+        x = item["record"]
+        nid = str(x["novel_id"])
+        a = aa[ai]
+        # Insert directly into the resolved author, preserving the catalog's identity.
+        records[ai][nid] = {
+            "id":nid, "z":x["title_zh"], "t":x["title_id"], "cv":cover(x["cover_url"]),
+            "f":x["favorites"], "sc":number(x["score"]), "w":number(x["word_count"]),
+            "p":number(x["page_estimate"]), "s":x["status"]}
+        comparison_by_author[ai][nid] = confirmed[nid]
+
     aliases = collections.defaultdict(list)
     live = load(base + "/data52/shuku52_gl_index.json")
     if isinstance(live, dict):
@@ -195,6 +210,18 @@ def build(base, books, aa, dump, J, removed_short=()):
 
         def url(w):
             return w[1] if re.match(r"^https?://", w[1], re.I) else "https://www.52shuku.net/gl/" + w[1]
+
+        # Explicit confirmed pairs take precedence over automatic title matching.
+        for nid, c in comparison_by_author[ai].items():
+            if number(records[ai][nid]["p"]) < 50: continue
+            target = c["shuku_url"]
+            wi = next((i for i,w in enumerate(works) if url(w) == target), None)
+            if wi is None:
+                works.append([c["shuku_title_zh"], target, c["shuku_title_id"]])
+                wi = len(works)-1
+            if wi not in pairs and nid not in used:
+                pairs[wi] = nid
+                used.add(nid)
 
         for mode in range(3):
             for wi, w in enumerate(works):

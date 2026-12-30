@@ -105,6 +105,11 @@ def build(base, recs, books, aa, kept, removed_short, excluded, idx, J, S, dump)
         nid = str(r.get("novel_id") or "")
         add(nid, {"missing": "Novel ini disaring karena jumlah halamannya kurang dari 50 atau belum diketahui."})
 
+    confirmed = load(base + "/jjwxc-gl/scripts/confirmed_52_duplicates.json") or {}
+    for nid, c in confirmed.items():
+        add(nid, {"missing": "Novel ini sudah ada di 52shuku dan tidak ditampilkan dalam koleksi JJWXC kami.",
+                  "url": c["shuku_url"]}, True)
+
     for i, shard in enumerate(shards):
         dump(f"data/jjlookup/{i:02d}.json", shard)
     BF.save_queue(recs, unknown)
