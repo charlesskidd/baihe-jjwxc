@@ -296,9 +296,6 @@ main[hidden],main>[hidden]{display:none!important}
 .jj-source img,.jj-similar img{max-width:100%}
 #jj-result{min-width:0;max-width:100%;overflow-x:clip}
 
-.top nav{grid-template-columns:repeat(5,minmax(0,1fr))}
-.top nav a{font-size:11px;padding-left:1px;padding-right:1px}
-@media(min-width:650px){.top nav a{font-size:13px;padding-left:0;padding-right:0}}
 .dm-actions .dm-cek52{grid-column:1/-1}
 .cek-form{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px;display:grid;gap:8px;margin-bottom:16px}
 .cek-form label{font-weight:700;font-size:14px}
@@ -326,4 +323,12 @@ main[hidden],main>[hidden]{display:none!important}
 .cek-badges{display:flex;flex-wrap:wrap;gap:6px}
 .cek-badge{font-size:12px;font-weight:700;border-radius:999px;padding:3px 8px;background:var(--soft);color:#0f766e}
 .cek-card .btn{display:inline-flex;margin-top:6px;min-height:42px;align-items:center;padding:8px 14px;border-radius:12px}
-@media(max-width:420px){.top nav a{font-size:10px;letter-spacing:-.02em}}
+
+.home-cek52-card{display:flex;flex-direction:column;gap:14px;padding:18px;background:#fff;border:1px solid #cfe2dd;border-radius:16px;box-shadow:var(--shadow);color:var(--ink);text-decoration:none}
+.home-cek52-card h2{margin:0 0 8px;font-size:24px;color:var(--dark)}
+.home-cek52-card p{margin:0}
+.home-cek52-card .kicker{margin-bottom:4px}
+.home-cek52-card > div > p:last-child{color:var(--muted);font-size:14px;line-height:1.6}
+.home-cek52-go{display:flex;align-items:center;justify-content:center;min-height:44px;padding:10px 16px;border-radius:12px;background:#0f766e;color:#fff;font-size:14px;font-weight:700;white-space:nowrap}
+.home-cek52-card:hover{border-color:#0f766e;background:#f0fdfa}
+@media(min-width:650px){.home-cek52-card{flex-direction:row;align-items:center;justify-content:space-between;gap:28px;padding:26px 30px}.home-cek52-go{flex:none}}

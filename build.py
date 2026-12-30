@@ -679,7 +679,7 @@ def main():
     pages=[]
     def page(path,title,body,mode,active,**cfg):
         root="../" if "/" in path else ""
-        nav=[("index.html","Beranda","home"),("semua.html","Semua Novel","all"),("genre.html","Rak Genre","genres"),("penulis.html","Penulis Favorit","authors"),("cek52.html","Cek 52shuku","cek52")]
+        nav=[("index.html","Beranda","home"),("semua.html","Semua Novel","all"),("genre.html","Rak Genre","genres"),("penulis.html","Penulis Favorit","authors")]
         navhtml="".join(f'<a href="{root}{u}"'+(' aria-current="page"' if k==active else '')+f'>{label}</a>' for u,label,k in nav)
         names={d[0]:d[1] for d in DEFS}
         quick="".join(f'<a href="{root}rak/{s}.html">{E(names[s])}</a>' for s in ["kuno","modern","xianxia","kampus","apokaliptik","pertanian","abo"] if s in names)
@@ -746,6 +746,7 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 """+component+"\nprocess.stdout.write(d.map((a,i)=>authorRow(a,i+1)).join(''));"
     home+=run_proc(["node","-e",prerender],input=json.dumps(home_authors,ensure_ascii=False),text=True,stdout=PIPE,check=True).stdout
     home+="</div></section>"
+    home+='<section class="section home-cek52" aria-labelledby="home-cek52-title"><a class="home-cek52-card" href="cek52.html"><div><p class="kicker">CEK DUPLIKAT</p><h2 id="home-cek52-title">Cek 52shuku</h2><p>Tempel sinopsis atau tautan JJWXC untuk memeriksa apakah ceritanya sudah ada di 52shuku, meskipun dengan judul yang berbeda.</p></div><span class="home-cek52-go">Buka Cek 52shuku →</span></a></section>'
     top=books[:12]
     page("index.html","Rak JJWXC GL",home,"home","home",books=top,
          authors={str(b[3]):aa[b[3]] for b in top},
