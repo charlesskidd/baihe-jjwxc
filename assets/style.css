@@ -499,3 +499,8 @@ dialog.ka-overlay{padding:12px}
 @media(min-width:650px){.ka-options{gap:8px}.ka-options span{font-size:13px;padding:6px 10px}.ka-gacha{--g:170px}}
 @media(max-width:360px){.ka-options{gap:3px}.ka-options span{font-size:11px;padding-left:1px;padding-right:1px}}
 @media(max-height:480px){.ka-gacha{--g:110px}}
+
+.dm-actions .dm-cek52,.dm-actions .dm-kembaran{grid-column:auto;text-align:center;line-height:1.25}
+.dm-actions .dm-kembaran{background:#f0fdfa;color:#0f766e;border-color:#0f766e}
+.dm-actions .dm-kembaran:hover{background:#ccfbf1}
+.dm-actions .dm-kembaran:focus-visible{outline:2px solid #0f766e;outline-offset:2px}

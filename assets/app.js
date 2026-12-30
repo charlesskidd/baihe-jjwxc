@@ -256,6 +256,7 @@ async function openDetail(id,isRandom=false,record=null){
  '<button type="button" class="btn dm-copy" id="copy-book">Salin Tautan</button>'+
  '<button type="button" class="btn cmpbtn dm-compare" data-cmp="'+esc(b[0])+'" aria-pressed="'+selected+'">'+(selected?"✓ Dipilih untuk Bandingkan":"⇄ Bandingkan")+'</button>'+
  '<a class="btn dm-cek52" href="'+R+'cek52.html?jj='+encodeURIComponent(b[0])+'">Cek di 52shuku</a>'+
+ '<a class="btn dm-kembaran" target="_blank" rel="noopener noreferrer" href="https://charlesskidd.github.io/baihe-gacha/kembaran.html?id=jj:'+encodeURIComponent(String(b[0]))+'">Cari Kembaran ↗</a>'+
  (randomN?'<button type="button" class="btn kc-again" id="random-again">🎲 Kocok Lagi</button>':'')+
  '</div>';
  body.querySelector(".dm-scroll").scrollTop=0;
