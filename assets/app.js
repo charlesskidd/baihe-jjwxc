@@ -251,8 +251,7 @@ async function openDetail(id,isRandom=false,record=null){
  '</div>';
  body.querySelector(".dm-scroll").scrollTop=0;
  $("copy-book").onclick=async()=>{
-  const url=new URL(R+"index.html",location.href);
-  url.search=new URLSearchParams({id:String(b[0])}).toString();url.hash="";
+  const url={href:"https://m.jjwxc.net/book2/"+String(b[0])+"/1"};
   try{
    if(navigator.clipboard&&window.isSecureContext)await navigator.clipboard.writeText(url.href);
    else throw new Error("clipboard unavailable");
