@@ -286,7 +286,7 @@ async function catalog(books){
   let h=2166136261;
   for(let i=0;i<String(a[0]).length;i++){h^=String(a[0]).charCodeAt(i);h=Math.imul(h,16777619)>>>0;}
   const shard=String((h>>>0)%64).padStart(2,"0");
-  const data=(await get("data/compare/"+shard+".json"))[String(a[0])]||{both:[],only52:[]};
+  let data=(await get("data/compare/"+shard+".json"))[String(a[0])]||{both:[],only52:[]};
   const current=new Map(books.map(b=>[String(b[0]),b]));
   {
    const both=[],only52=[...data.only52];
