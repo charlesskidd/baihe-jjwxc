@@ -111,7 +111,7 @@ FILTERS = """
  </div>
  <details id="filter-details"><summary>Filter dan urutan</summary>
  <div class="frow">
-  <label>Akses bab<select id="f-vip"><option value="">Semua akses</option><option value="vip">Ada bab VIP berbayar</option><option value="free">Semua bab gratis</option><option value="unknown">VIP belum diketahui</option></select></label>
+  <label>Akses bab<select id="f-vip"><option value="">Semua akses</option><option value="vip">Ada bab VIP berbayar</option><option value="free">Semua bab gratis</option><option value="unknown">Status belum diketahui</option></select></label>
   <label>Jumlah bab<select id="f-chap"><option value="">Semua jumlah bab</option><option value="1-99">Kurang dari 100 bab</option><option value="100-199">100–199 bab</option><option value="200-299">200–299 bab</option><option value="300-">300+ bab</option><option value="unknown">Belum diketahui</option></select></label>
   <label>Jumlah kata<select id="f-words"><option value="">Semua jumlah kata</option><option value="1-99999">Kurang dari 100 ribu</option><option value="100000-299999">100–300 ribu</option><option value="300000-599999">300–600 ribu</option><option value="600000-999999">600 ribu–1 juta</option><option value="1000000-">1 juta+</option></select></label>
   <label>Status<select id="f-status"><option value="">Semua status</option><option>Tamat</option><option>Berlanjut</option><option>Ditunda</option></select></label>
@@ -284,6 +284,9 @@ def main():
         return u if re.match(r"^https?://",u,re.I) else ""
     def chinese(v):return bool(re.search(r"[\u3400-\u9fff\uf900-\ufaff]",str(v or "")))
     translations={}
+    try:
+        TEXT_OVERRIDES=json.load(open(BASE+"/jjwxc-gl-build/text_overrides.json",encoding="utf-8"))
+    except (OSError,ValueError): TEXT_OVERRIDES={}
     cache_path=BASE+"/translations/cache.jsonl"
     if os.path.exists(cache_path):
         with open(cache_path,encoding="utf-8") as f:
@@ -297,6 +300,14 @@ def main():
         if t and not bad_translation(t):
             titles_by_zh.setdefault(N(r.get("title_zh")),t)
     extra_covers={}
+    try:
+        for k,v in json.load(open(BASE+"/jjwxc_gl/covers_backfill.json",encoding="utf-8")).items():
+            u=valid_cover(v)
+            if u: extra_covers.setdefault(str(k),u)
+    except (OSError,ValueError): pass
+    try:
+        COVER_STATUS=json.load(open(BASE+"/jjwxc_gl/cover_status.json",encoding="utf-8"))
+    except (OSError,ValueError): COVER_STATUS={}
     for fn in glob.glob(BASE+"/charlesskidd-baihe-book/data/rak/jjwxc-*.json"):
         for b in json.load(open(fn,encoding="utf-8")):
             m=re.search(r"book2/(\d+)",b.get("u",""))
@@ -329,6 +340,10 @@ def main():
             with open(raw,"rb") as f:rawdata=f.read()
         if not cover and rawdata is not None:cover=J.extract_cover(rawdata)
         r["cover_url"]=cover
+        # Broken or missing covers fall back to JJWXC's own cover endpoint for this novel.
+        jjcover="https://i9-static.jjwxc.net/novelimage.php?novelid="+nid
+        if not cover or (cover!=jjcover and COVER_STATUS.get(cover)=="bad") or re.search(r"sinaimg\.cn|ldbbs\.ldmnq\.com",cover or ""):
+            r["cover_url"]=jjcover
         if rawdata is not None and r.get("origin_set")=="baru":
             full=J.extract_intro(rawdata.decode("gb18030","replace"))
             if full:
@@ -349,6 +364,7 @@ def main():
             title=next((v for v in candidates if valid_translation(v)),"")
         if not title and original and not chinese(original) and not is_english(original):title=original
         r["title_id"]=title
+        if str(nid) in TEXT_OVERRIDES.get("titles",{}): r["title_id"]=TEXT_OVERRIDES["titles"][str(nid)]
         w=num(r.get("word_count"))
         r["_pages"]=num(r.get("page_estimate")) or (max(1,round(w/3000)) if w else 0)
 
@@ -379,6 +395,15 @@ def main():
                 r[field]=original_text
 
     kept.sort(key=lambda r:(-num(r.get("favorites")),-num(r.get("score")),str(r["novel_id"])))
+    VIP_BACKFILL={}
+    try:
+        with open(BASE+"/jjwxc_gl/vip_backfill.jsonl",encoding="utf-8") as f:
+            for line in f:
+                try:
+                    x=json.loads(line)
+                    if x.get("has_vip") in (True,False): VIP_BACKFILL[str(x["novel_id"])]=x["has_vip"]
+                except ValueError: pass
+    except OSError: pass
     seen={}; unique=[]
     for r in kept:
         key=(N(r.get("title_zh")),N(r.get("author")))
@@ -388,6 +413,9 @@ def main():
             for field in ["cover_url","title_id","synopsis_id","page_estimate"]:
                 if not seen[key].get(field) and r.get(field):seen[key][field]=r[field]
     kept=unique
+    # Same work published twice with punctuation differences: keep the more complete record.
+    DROP_DUPLICATES={"2766373"}
+    kept=[r for r in kept if str(r["novel_id"]) not in DROP_DUPLICATES]
 
     # Owner rule: only novels displayed with at least 50 pages appear anywhere.
     before_pages=len(kept)
@@ -474,6 +502,9 @@ def main():
         a["n"]+=1; a["f"]+=num(r.get("favorites")); a["sc"]+=num(r.get("score"))
         nid=str(r["novel_id"])
         vip=r.get("has_vip")
+        if vip is None:
+            vb=VIP_BACKFILL.get(nid)
+            if vb in (True,False): vip=vb
         vip=1 if vip is True else (0 if vip is False else None)
         if vip==0 and not num(r.get("chapter_count")): vip=None
         d=i//300
@@ -484,6 +515,7 @@ def main():
                       r.get("free_chapter_count") if vip is not None else None,
                       d,r.get("era_id") or "",CATEGORY_ID.get(r.get("category") or "") or translations.get(r.get("category") or "") or r.get("category") or "",1 if r.get("origin_set")=="baru" else 0,published.get(nid,""),i,1 if nid in popular else 0,
                       r.get("cover_url") or "",r["_pages"]])
+        if str(nid) in TEXT_OVERRIDES.get("synopses",{}): r["synopsis_id"]=TEXT_OVERRIDES["synopses"][str(nid)]
         details[d][nid]={"z":r.get("synopsis_zh") or "","i":r.get("synopsis_id") or "",
                          "v":(r.get("viewpoint_id") if r.get("viewpoint_id") and not chinese(r.get("viewpoint_id")) else translations.get(str(r.get("viewpoint") or r.get("viewpoint_id") or "").strip(),"") or r.get("viewpoint_id") or ""),
                          "o":r.get("one_line_id") or "",
@@ -562,6 +594,18 @@ def main():
             lab=tagdata[t0][1]
             if lab and not chinese(lab):info["tags"][lab]+=1
     dump("data/book-index.json",{str(b[0]):b[19]//CHUNK for b in books})
+    aterms=[set() for _ in authors]
+    for b in books:
+        ai=b[3]
+        aterms[ai].add(b[1]); aterms[ai].add(b[2] or "")
+        for gi in b[10]:
+            g=shelves[gi]
+            aterms[ai].update([g["name"],g.get("zh","")]+list(g.get("aliases") or []))
+    for b in books:
+        for t in b[7]:
+            row=tagdata[t]
+            aterms[b[3]].update([row[0],row[1]]+list(row[2] or []))
+    dump("data/author_terms.json",[" | ".join(sorted(x for x in a if x)) for a in aterms])
     for i,info in enumerate(author_info):
         pages0=info["pages"]
         aa[i].extend([author_display(authors[i]["a"]),min(pages0) if pages0 else 0,max(pages0) if pages0 else 0,
@@ -573,6 +617,12 @@ def main():
     dump("data/tags.json",tagdata)
     import s52_similarity
     s52_similarity.build(BASE,books,aa,kept,tagdata,shelves,genres,dump)
+    keys=set()
+    for fn in glob.glob(SITE+"/assets/s52sim/*.json"):
+        if fn.endswith("keys.json"): continue
+        try: keys.update(json.load(open(fn,encoding="utf-8")).get("items",{}).keys())
+        except (OSError,ValueError,AttributeError): pass
+    dump("assets/s52sim/keys.json",sorted(keys))
     import jjwxc_lookup
     jjwxc_lookup.build(BASE,recs,books,aa,kept,removed_short,excluded,idx,J,S,dump)
     version=hashlib.sha256((json.dumps([books,tagdata,aa],ensure_ascii=False,separators=(",",":"))+

@@ -86,12 +86,11 @@ async function showCompare(){
  pair.map((c,i)=>{
   const b=c.b;
   const stats=[
-   ["Favorit",fmt(b[8])],["Skor",fmt(b[9])],["Bab",b[5]?fmt(b[5]):"Belum diketahui"],
+   ["Favorit",fmt(b[8])],["Bab",b[5]?fmt(b[5]):"Belum diketahui"],
    ["Karakter",fmt(b[4])],["Perkiraan halaman",pageCount(b)?"~"+fmt(pageCount(b)):"—"],
    ["Status",b[6]||"—"],["Akses",b[11]===1?"Ada bab VIP ("+fmt(b[12])+")":b[11]===0?"Semua gratis":"VIP belum diketahui"],
    ["Latar",b[15]||"—"],["Rating kategori",b[16]||"—"]
   ];
-  stats[8][0]="Kategori";
   if(b[18])stats.push(["Tanggal terbit",b[18].slice(0,10)]);
   return '<section class="compare-col"><h3><span>'+esc(displayTitle(b))+'</span></h3>'+
    '<p class="translation" lang="zh">'+esc(b[1])+'</p>'+
@@ -343,8 +342,18 @@ async function catalog(books){
    rows.push('<article class="cmp-row" data-kind="s52"><div class="cmp-row-status"></div><div class="cmp-side cmp-jj"><span class="cmp-source">JJWXC</span><p class="cmp-missing">Tidak ditemukan di data JJWXC</p></div>'+right(w)+'</article>');
   }
   $("grid").innerHTML=rows.join("")||'<div class="empty"><h2>Belum ada novel penulis ini</h2></div>';
-  const count=$("author-both-count");
-  if(count)count.textContent="Ada di keduanya: "+fmt(data.both.length);
+  {
+   // Counts come from the rows that are actually rendered.
+   const rendered=[...$("grid").querySelectorAll(".cmp-row")];
+   const nBoth=rendered.filter(r=>r.dataset.kind==="both").length;
+   const nJJ=rendered.filter(r=>r.querySelector(".cmp-jj .cmp-book")).length;
+   const n52=rendered.filter(r=>r.querySelector(".cmp-52 .cmp-52-body")).length;
+   const pills=document.querySelectorAll(".author-source-summary .author-pill b");
+   if(pills[0])pills[0].textContent="JJWXC: "+fmt(nJJ)+" judul";
+   if(pills[1])pills[1].textContent="52shuku: "+fmt(n52)+" judul";
+   const count=$("author-both-count");
+   if(count)count.textContent="Ada di keduanya: "+fmt(nBoth);
+  }
   $("more").innerHTML="";
   const p=new URLSearchParams();p.set("a",String(a[0]));
   history.replaceState(null,"",location.pathname+"?"+p.toString()+location.hash);
@@ -439,6 +448,51 @@ async function catalog(books){
    if(okStatus&&okQuick){genreAll++;for(const g of b[10])genreCounts[g]++;}
    if(okStatus&&okQuick&&okGenre)current.push(item);
   }
+  {
+   const pass=(b,hay,tags,skip)=>{
+    if(skip!=="vip"&&f.vip&&vip(b)!==f.vip)return false;
+    if(skip!=="chap"&&!inRange(b[5],f.chap))return false;
+    if(skip!=="words"&&!inRange(b[4],f.words))return false;
+    if(skip!=="pages"&&!inRange(pageCount(b),f.pages))return false;
+    if(skip!=="source"&&(f.source==="new"&&!b[17]||f.source==="old"&&b[17]))return false;
+    if(selectedArr.length){
+     const ok=f.match==="any"?selectedArr.some(t=>b[7].includes(t)):selectedArr.every(t=>b[7].includes(t));
+     if(!ok)return false;
+    }
+    if(ex.some(e=>hay.includes(e.term)||tags.includes(e.term)||b[7].some(t=>e.ts.has(t))||e.gs.some(i=>b[10].includes(i))))return false;
+    if(q){
+     const ok=hay.includes(q)||tags.includes(q)||b[7].some(t=>mt.has(t))||mg.some(i=>b[10].includes(i))||
+        (tokens.length>1&&tokens.every(t=>(hay+" "+tags).includes(t)));
+     if(!ok)return false;
+    }
+    if(skip!=="status"&&f.status&&b[6]!==f.status)return false;
+    const qdef=QUICK.find(x=>x[0]===quick);
+    if(skip!=="quick"&&qdef&&!qdef[2](b))return false;
+    if(skip!=="genre"&&gi>=0&&!b[10].includes(gi))return false;
+    return true;
+   };
+   const base=skip=>prepared.filter(x=>pass(x.b,x.hay,x.tags,skip));
+   const relabel=(id,countFn)=>{
+    const el=$(id);if(!el)return;
+    for(const o of el.options){
+     if(!o.hasAttribute("value"))o.setAttribute("value",o.value);
+     const label=o.textContent.replace(/ \([0-9.]+\)$/,"");
+     o.textContent=label+" ("+fmt(countFn(o.value))+")";
+    }
+   };
+   const gbase=base("genre");
+   relabel("f-genre",v=>{if(!v)return gbase.length;const i=G.findIndex(g=>g.slug===v);return i<0?0:gbase.filter(x=>x.b[10].includes(i)).length;});
+   const pbase=base("pages");
+   relabel("f-pages",v=>v?pbase.filter(x=>inRange(pageCount(x.b),v)).length:pbase.length);
+   const vbase=base("vip");
+   relabel("f-vip",v=>v?vbase.filter(x=>vip(x.b)===v).length:vbase.length);
+   const sbase=base("status");
+   relabel("f-status",v=>v?sbase.filter(x=>x.b[6]===v).length:sbase.length);
+   for(const [id,key,val] of [["f-chap","chap",x=>x.b[5]],["f-words","words",x=>x.b[4]]]){
+    const bb=base(key);
+    relabel(id,v=>v?bb.filter(x=>inRange(val(x),v)).length:bb.length);
+   }
+  }
   const sorters={
    fav:(a,b)=>b[8]-a[8]||b[9]-a[9],
    new:(a,b)=>Number(b[0])-Number(a[0]),
@@ -505,7 +559,16 @@ async function catalog(books){
   for(const [k,id] of Object.entries(fields))$(id).value=k==="sort"?"fav":k==="match"?"all":"";
   selected.clear();excluded=[];quick="";$("exclude-input").value="";renderTags();update();
  }
- $("q").addEventListener("input",()=>{clearTimeout(timer);timer=setTimeout(update,150);});
+ $("q").addEventListener("input",()=>{
+  const p52=parseS52($("q").value);
+  if(p52&&p52.url){location.href=s52URL($("q").value.trim());return;}
+  clearTimeout(timer);timer=setTimeout(update,150);
+ });
+ $("q").addEventListener("keydown",e=>{
+  if(e.key!=="Enter")return;
+  const p52=parseS52($("q").value);
+  if(p52&&p52.url){e.preventDefault();location.href=s52URL($("q").value.trim());}
+ });
  Object.values(fields).forEach(id=>$(id).addEventListener("change",update));
  $("tag-search").addEventListener("input",renderTags);
  $("tag-chips").addEventListener("change",e=>{
@@ -575,6 +638,7 @@ const s52URL=q=>R+"penulis.html?s52="+encodeURIComponent(q);
  const initial=new URLSearchParams(location.search).get("q")||"";
  const parsed=parseS52(initial);
  if((S.mode==="all"||S.mode==="shelf")&&parsed&&parsed.url)location.replace(s52URL(initial));
+ if((S.mode==="all"||S.mode==="shelf")&&$("q")&&parseS52($("q").value)&&parseS52($("q").value).url)location.replace(s52URL($("q").value.trim()));
  if(headerInput&&headerInput.form){
   headerInput.form.addEventListener("submit",async e=>{
    const q=headerInput.value.trim(),p=parseS52(q);
@@ -616,7 +680,9 @@ function authorRow(a,rank,with52){
  return '<a class="author author-row" href="'+esc(R+"penulis.html?a="+encodeURIComponent(a[0]))+'"><span class="author-rank">'+String(rank).padStart(2,"0")+'</span><span><b>'+esc(a[5]||a[1]||"Penulis tidak tercatat")+'</b><small>'+fmt(a[2])+' novel · '+(with52?'<span class="s52-count">52shuku: '+fmt(a[9])+'</span> · ':'')+fmt(a[3])+' suka · '+range+'</small><small class="author-row-desc" title="'+esc(desc)+'">'+esc(desc)+'</small>'+(tags.length?'<span class="author-row-tags">'+tags.map(t=>'<span>'+esc(t)+'</span>').join("")+'</span>':'')+'</span><span aria-hidden="true">↗</span></a>';
 }
 
+let authorTerms=null;
 async function authorList(){
+ try{authorTerms=await get("data/author_terms.json");}catch(e){authorTerms=[];}
  let page=1,order=2;
  const params=new URLSearchParams(location.search);
  if(params.get("urut")==="disukai")order=3;
@@ -680,7 +746,8 @@ async function authorList(){
  function draw(scroll=false){
   const seq=++sequence;clearTimeout(delay);showResult(false);
   const q=norm($("aq").value);
-  const filtered=A.map((a,i)=>({a,i})).filter(({a})=>a[2]>=2&&(!q||norm([a[5]||"",a[1],...(a[8]||[])].join(" | ")).includes(q)));
+  const terms=authorTerms||[];
+  const filtered=A.map((a,i)=>({a,i})).filter(({a,i})=>a[2]>=2&&(!q||norm([a[5]||"",a[1],...(a[8]||[])].join(" | ")).includes(q)||norm(terms[i]||"").includes(q)));
   filtered.sort((x,y)=>y.a[order]-x.a[order]||y.a[3]-x.a[3]||x.i-y.i);
   const pages=Math.max(1,Math.ceil(filtered.length/24));page=Math.min(page,pages);
   const start=(page-1)*24,slice=filtered.slice(start,start+24);
@@ -926,7 +993,11 @@ const jjInitial=(()=>{
      let first=(s[0]||"").toLowerCase();
      if(!/^[a-z0-9]$/.test(first))first="other";
      let data={},shelfNames=[];
-     if(s){
+     let known=true;
+     if(s&&!parsed.url){
+      try{const keys=await get("assets/s52sim/keys.json");known=keys.some(k=>k.toLowerCase()===s.toLowerCase());}catch(e){known=false;}
+     }
+     if(s&&known){
       try{const packed=await get("assets/s52sim/"+first+".json");data=packed.items;shelfNames=packed.shelves;}
       catch(e){
        // A nonexistent shard is only an unmatched lookup.
