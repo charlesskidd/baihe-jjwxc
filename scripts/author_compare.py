@@ -192,12 +192,15 @@ def build(base, books, aa, dump, J, removed_short=()):
         def url(w):
             return w[1] if re.match(r"^https?://", w[1], re.I) else "https://www.52shuku.net/gl/" + w[1]
 
-        # Pair only identical titles after removing bracket decorations, spaces and punctuation.
-        for wi, w in enumerate(works):
-            nid = find([w[0]], normalize, 0)
-            if nid:
-                pairs[wi] = nid
-                used.add(nid)
+        for mode in range(3):
+            for wi, w in enumerate(works):
+                if wi in pairs: continue
+                if mode == 0: nid = find([w[0]], normalize, 0)
+                elif mode == 1: nid = find([w[0]], loose, 1)
+                else: nid = find(aliases.get(url(w), []), loose, 1)
+                if nid:
+                    pairs[wi] = nid
+                    used.add(nid)
 
         def enriched(nid):
             r = dict(records[ai][nid])
