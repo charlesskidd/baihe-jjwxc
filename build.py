@@ -670,18 +670,21 @@ def main():
     import jjwxc_lookup
     lookup_recs=dict(held_back);lookup_recs.update(recs)
     jjwxc_lookup.build(BASE,lookup_recs,books,aa,kept,removed_short,excluded,idx,J,S,dump)
+    import cek52_index
+    cek52_index.build(BASE, SITE, dump)
     version=hashlib.sha256((json.dumps([books,tagdata,aa],ensure_ascii=False,separators=(",",":"))+
-        "".join(open(SITE+"/assets/"+f,encoding="utf-8").read() for f in ["app.js","style.css","s52.json","s52_authors.json"] if os.path.exists(SITE+"/assets/"+f))+"".join(open(f,encoding="utf-8").read() for f in sorted(glob.glob(SITE+"/data/compare/*.json")+glob.glob(SITE+"/assets/s52sim/*.json")+glob.glob(SITE+"/data/jjlookup/*.json")+glob.glob(SITE+"/data/jjsim/*.json")))).encode()).hexdigest()[:12]
+        "".join(open(SITE+"/assets/"+f,encoding="utf-8").read() for f in ["app.js","style.css","s52.json","s52_authors.json","cek52.js"] if os.path.exists(SITE+"/assets/"+f))+"".join(open(f,encoding="utf-8").read() for f in sorted(glob.glob(SITE+"/data/compare/*.json")+glob.glob(SITE+"/assets/s52sim/*.json")+glob.glob(SITE+"/data/jjlookup/*.json")+glob.glob(SITE+"/data/cek52/*.json")+glob.glob(SITE+"/data/cek52/syn/*.json")+glob.glob(SITE+"/data/jjsim/*.json")))).encode()).hexdigest()[:12]
     dump("data/manifest.json",{"n":len(books),"chunks":chunks,"shelves":shelves,"updated":updated,"vip_known":vip_known,"authors":len(authors),"v":version})
 
     pages=[]
     def page(path,title,body,mode,active,**cfg):
         root="../" if "/" in path else ""
-        nav=[("index.html","Beranda","home"),("semua.html","Semua Novel","all"),("genre.html","Rak Genre","genres"),("penulis.html","Penulis Favorit","authors")]
+        nav=[("index.html","Beranda","home"),("semua.html","Semua Novel","all"),("genre.html","Rak Genre","genres"),("penulis.html","Penulis Favorit","authors"),("cek52.html","Cek 52shuku","cek52")]
         navhtml="".join(f'<a href="{root}{u}"'+(' aria-current="page"' if k==active else '')+f'>{label}</a>' for u,label,k in nav)
         names={d[0]:d[1] for d in DEFS}
         quick="".join(f'<a href="{root}rak/{s}.html">{E(names[s])}</a>' for s in ["kuno","modern","xianxia","kampus","apokaliptik","pertanian","abo"] if s in names)
         config=json.dumps({"mode":mode,"root":root,"v":version,**cfg},ensure_ascii=False).replace("<","\\u003c")
+        extra_script=f'<script src="{root}assets/cek52.js?v={version}"></script>' if mode=="cek52" else ""
         h=f"""<!doctype html>
 <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow"><meta name="theme-color" content="#0f766e">
@@ -700,7 +703,7 @@ def main():
 <div class="footbottom"><span>Arsip pribadi novel GL / 百合.</span><a href="#main">Kembali ke atas ↑</a></div></div></footer>
 {COLLECTION_FOOTER}
 <dialog id="dlg" aria-labelledby="dlg-title"><button class="dlg-x" id="dlg-x" aria-label="Tutup sinopsis">×</button><div id="dlg-body"></div></dialog>
-<script>window.SITE={config};</script><script src="{root}assets/app.js?v={version}"></script></body></html>
+<script>window.SITE={config};</script><script src="{root}assets/app.js?v={version}"></script>{extra_script}</body></html>
 """
         write(path,h); pages.append(path)
 
@@ -773,6 +776,18 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
     body+='<section id="author-list-section"><div class="author-searchbox"><span aria-hidden="true">⌕</span><input id="aq" type="search" aria-label="Cari penulis" placeholder="Cari penulis, genre, atau tempel tautan 52shuku…"><button type="button" id="aq-clear">Hapus</button></div><div class="author-sort"><span class="chiplabel">URUTAN</span><button type="button" class="chip on" data-asort="2" aria-pressed="true">Terbanyak Karyanya</button><button type="button" class="chip" data-asort="3" aria-pressed="false">Terbanyak Disukai</button></div><p id="author-info" role="status"></p><ol id="authors" class="author-directory"></ol><div id="author-more" class="more"></div></section>'
     body+='<section id="author-books" aria-label="Perbandingan novel" hidden><div id="grid" class="grid"></div><nav id="more" class="more" aria-label="Halaman hasil"></nav></section>'
     page("penulis.html","Penulis Favorit · Rak JJWXC GL",body,"authors","authors")
+    cek_body = """<div class="pagehead"><p class="kicker">CEK DUPLIKAT</p><h1>Cek 52shuku</h1>
+<p class="lead">Tempel sinopsis JJWXC (Indonesia atau Mandarin), tautan JJWXC, atau ID novel. Pencarian membandingkan nama tokoh, penulis, dan isi sinopsis dengan koleksi 52shuku, termasuk jika judulnya berbeda.</p></div>
+<section class="cek-form">
+<label for="cek-text">Sinopsis atau tautan JJWXC</label>
+<textarea id="cek-text" rows="8" placeholder="Tempel sinopsis di sini, atau tautan JJWXC, atau ID novel"></textarea>
+<label for="cek-author">Nama penulis (opsional)</label>
+<input id="cek-author" type="text" placeholder="Contoh: penulis Mandarin atau pinyin" autocomplete="off">
+<div class="cek-actions"><button type="button" class="btn primary" id="cek-go">Cari di 52shuku</button><button type="button" class="btn" id="cek-clear">Hapus</button></div>
+<p class="small" id="cek-status" role="status" aria-live="polite"></p>
+</section>
+<div id="cek-results" aria-live="polite"></div>"""
+    page("cek52.html","Cek 52shuku · Rak JJWXC GL", cek_body, "cek52", "cek52")
     write("robots.txt","User-agent: *\nDisallow: /\n")
 
     for old in glob.glob(SITE+"/data/**/*.json",recursive=True):

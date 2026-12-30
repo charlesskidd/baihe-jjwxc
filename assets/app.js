@@ -254,6 +254,7 @@ async function openDetail(id,isRandom=false,record=null){
  '<a class="btn primary detail-link" target="_blank" rel="noopener noreferrer" href="'+link(b)+'">Buka Tautan ↗</a>'+
  '<button type="button" class="btn dm-copy" id="copy-book">Salin Tautan</button>'+
  '<button type="button" class="btn cmpbtn dm-compare" data-cmp="'+esc(b[0])+'" aria-pressed="'+selected+'">'+(selected?"✓ Dipilih untuk Bandingkan":"⇄ Bandingkan")+'</button>'+
+ '<a class="btn dm-cek52" href="'+R+'cek52.html?jj='+encodeURIComponent(b[0])+'">Cek di 52shuku</a>'+
  (randomN?'<button type="button" class="btn kc-again" id="random-again">🎲 Kocok Lagi</button>':'')+
  '</div>';
  body.querySelector(".dm-scroll").scrollTop=0;
@@ -950,7 +951,7 @@ const jjInitial=(()=>{
 
 (async()=>{
  try{
-  if(jjInitial){await jjShow(jjInitial);return;}
+  if(jjInitial&&S.mode!=="cek52"){await jjShow(jjInitial);return;}
   if(S.mode==="home"){
    A=S.authors;T=S.tags;G=S.shelves;
    $("grid").innerHTML=S.books.map((b,i)=>card(b,i+1)).join("");
@@ -1095,6 +1096,7 @@ const jjInitial=(()=>{
    const books=await loadFiles(M.chunks);
    await catalog(books.filter(b=>b[3]===ai));return;
   }
+  if(S.mode==="cek52"){document.body.dataset.ready="1";return;}
   const maps=await Promise.all([get("data/manifest.json"),get("data/tags.json"),get("data/authors.json")]);
   M=maps[0];T=maps[1];A=maps[2];G=M.shelves;
   await catalog(await loadFiles(S.mode==="shelf"?G[S.shelf].files:M.chunks));
