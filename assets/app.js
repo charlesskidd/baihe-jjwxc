@@ -1108,10 +1108,11 @@ const jjInitial=(()=>{
   console.error(e);
  }
 })();
-const KSP_ANIMATIONS=[["classic","Klasik"],["slot","Rol Slot"],["cards","Kartu 3D"],["roulette","Pita Roulette"],["shelf","Tarik dari Rak"]];
+const KSP_ANIMATIONS=[["classic","Klasik"],["slot","Rol Slot"],["shelf","Tarik Rak"],["gacha","Gacha"]];
 const KSP_ANIM_KEY="baihe-jjwxc-ksp-animation";
 
 function playKspAnimation(style,books,winner,done){
+ if(!KSP_ANIMATIONS.some(x=>x[0]===style))style="classic";
  if(style==="classic"&&!window.matchMedia("(prefers-reduced-motion: reduce)").matches){
   randomOpen(books,null,done,winner);return;
  }
@@ -1165,11 +1166,11 @@ function playKspAnimation(style,books,winner,done){
  if(poolSample.length===0)poolSample.push(winner);
  const other=i=>poolSample[i%poolSample.length];
  // Shuffle fallback: with only two books, the sole sample is the other book.
- const labels={classic:"🎲 Mengocok sampul…",slot:"Rol Slot",cards:"Kartu 3D",roulette:"Pita Roulette",shelf:"Tarik dari Rak"};
+ const labels={classic:"🎲 Mengocok sampul…",slot:"Rol Slot",shelf:"Tarik Rak",gacha:"Kapsul Gacha"};
  try{
   overlay.dataset.animation=style;
   overlay.classList.remove("ka-landed");
-  overlay.innerHTML='<div class="ka-box '+(style==="roulette"||style==="shelf"?'ka-wide':'')+'"><div class="ka-label" role="status">'+esc(labels[style]||labels.classic)+'</div><div class="ka-stage"></div><div class="ka-caption"></div></div>';
+  overlay.innerHTML='<div class="ka-box '+(style==="shelf"?'ka-wide':'')+'"><div class="ka-label" role="status">'+esc(labels[style]||labels.classic)+'</div><div class="ka-stage"></div><div class="ka-caption"></div></div>';
   const stage=overlay.querySelector(".ka-stage");
   const label=overlay.querySelector(".ka-label");
   const caption=overlay.querySelector(".ka-caption");
@@ -1184,7 +1185,7 @@ function playKspAnimation(style,books,winner,done){
    return;
   }
 
-  if(style==="slot"||style==="roulette"){
+  if(style==="slot"){
    const horizontal=style==="roulette";
    const target=horizontal?18:11;
    const total=target+(horizontal?4:2);
@@ -1205,41 +1206,77 @@ function playKspAnimation(style,books,winner,done){
    const start=horizontal?first.offsetLeft+first.offsetWidth/2-win.clientWidth/2:first.offsetTop+first.offsetHeight/2-win.clientHeight/2;
    const tr=v=>horizontal?'translate3d('+(-v)+'px,0,0)':'translate3d(0,'+(-v)+'px,0)';
    anim(track,[{transform:tr(start)},{transform:tr(distance)}],{duration:1320,easing:"cubic-bezier(.12,.55,.18,1)"});
-  }else if(style==="cards"){
-   stage.className="ka-stage ka-cards";
-   let html="";
-   for(let i=0;i<4;i++)html+='<div class="ka-card" style="z-index:'+(4-i)+'">'+cover(other(i))+'</div>';
-   html+='<div class="ka-card ka-main-card"><div class="ka-flip"><div class="ka-face ka-front">'+cover(winner,"ka-winner")+'</div><div class="ka-face ka-back">'+cover(other(4))+'</div></div></div>';
-   stage.innerHTML=html;
+  }else if(style==="gacha"){
+   stage.className="ka-stage ka-gacha";
+   let sparks="";
+   for(let i=0;i<12;i++)sparks+='<span class="ka-gacha-spark" aria-hidden="true"></span>';
+   stage.innerHTML='<div class="ka-gacha-glow"></div><div class="ka-gacha-shadow"></div>'+
+    '<div class="ka-gacha-prize">'+cover(winner,"ka-winner")+'</div>'+
+    '<div class="ka-gacha-half ka-gacha-top"><span class="ka-gacha-shine"></span></div>'+
+    '<div class="ka-gacha-half ka-gacha-bottom"><span class="ka-gacha-face"><i></i><i></i><b></b></span></div>'+sparks;
    overlay.showModal();
-   const cards=[...stage.querySelectorAll(".ka-card:not(.ka-main-card)")];
-   cards.forEach((c,i)=>{
-    const dir=i%2===0?-1:1;
-    const base=(i-1.5)*5;
-    anim(c,[
-     {transform:'translate(-50%,-50%) translate(0,'+(i*3)+'px) rotate('+base+'deg)',offset:0},
-     {transform:'translate(-50%,-50%) translate('+(dir*78)+'px,-14px) rotate('+(dir*24)+'deg)',offset:.15},
-     {transform:'translate(-50%,-50%) translate('+(-dir*68)+'px,10px) rotate('+(-dir*20)+'deg)',offset:.32},
-     {transform:'translate(-50%,-50%) translate('+(dir*72)+'px,8px) rotate('+(dir*18)+'deg)',offset:.48},
-     {transform:'translate(-50%,-50%) translate('+(-dir*50)+'px,-8px) rotate('+(-dir*14)+'deg)',offset:.62},
-     {transform:'translate(-50%,-50%) translate('+(dir*105)+'px,'+((i<2?-1:1)*24)+'px) rotate('+(dir*28)+'deg) scale(.82)',opacity:.35,offset:.82},
-     {transform:'translate(-50%,-50%) translate('+(dir*112)+'px,'+((i<2?-1:1)*30)+'px) rotate('+(dir*30)+'deg) scale(.78)',opacity:0,offset:1}
-    ],{duration:1250,easing:"ease-in-out"});
+   const top=stage.querySelector(".ka-gacha-top"),bottom=stage.querySelector(".ka-gacha-bottom");
+   const prize=stage.querySelector(".ka-gacha-prize");
+   const shake=[
+    [0,0,8,0,.88,.88],
+    [.07,0,-12,0,.96,1.04],
+    [.13,0,2,0,1.08,.91],
+    [.19,-5,-3,-12,1,1],
+    [.25,5,-5,12,1,1],
+    [.31,-5,-8,-14,1,1],
+    [.36,3,3,4,1.13,.87]
+   ];
+   function half(el,base,dir){
+    const frames=shake.map(([offset,x,y,r,sx,sy])=>({
+     transform:'translate(-50%,'+base+'%) translate('+x+'px,'+y+'px) rotate('+r+'deg) scale('+sx+','+sy+')',
+     opacity:1,offset,easing:"ease-in-out"
+    }));
+    const dx=dir<0?-58:62;
+    const dy=dir<0?-104:112;
+    frames.push(
+     {transform:'translate(-50%,'+base+'%) translate('+dx+'px,'+dy+'px) rotate('+(dir<0?-38:25)+'deg) scale(1)',opacity:1,offset:.57,easing:"ease-out"},
+     {transform:'translate(-50%,'+base+'%) translate('+(dx*1.65)+'px,'+(dy*1.1)+'px) rotate('+(dir<0?-65:45)+'deg) scale(.8)',opacity:.65,offset:.78,easing:"ease-in"},
+     {transform:'translate(-50%,'+base+'%) translate('+(dx*1.8)+'px,'+(dy*1.25)+'px) rotate('+(dir<0?-75:55)+'deg) scale(.7)',opacity:0,offset:.96},
+     {transform:'translate(-50%,'+base+'%) translate('+(dx*1.8)+'px,'+(dy*1.25)+'px) rotate('+(dir<0?-75:55)+'deg) scale(.7)',opacity:0,offset:1}
+    );
+    anim(el,frames,{duration:1320,easing:"linear"});
+   }
+   half(top,-100,-1);
+   half(bottom,0,1);
+   // Keep the emerging cover behind the lower half, then bring it fully forward.
+   anim(prize,[
+    {transform:"translate(-50%,-50%) translateY(65px) scale(.25,.25)",opacity:0,offset:0},
+    {transform:"translate(-50%,-50%) translateY(65px) scale(.25,.25)",opacity:0,offset:.36,easing:"ease-out"},
+    {transform:"translate(-50%,-50%) translateY(30px) scale(.55,.65)",opacity:1,offset:.50,easing:"cubic-bezier(.2,.7,.3,1)"},
+    {transform:"translate(-50%,-50%) translateY(-8px) scale(1.03,1.03)",opacity:1,offset:.82,easing:"ease-in-out"},
+    {transform:"translate(-50%,-50%) translateY(0) scale(1,1)",opacity:1,offset:1}
+   ],{duration:1320,easing:"linear"});
+   anim(stage.querySelector(".ka-gacha-glow"),[
+    {transform:"translate(-50%,-50%) scale(.3)",opacity:0,offset:0},
+    {transform:"translate(-50%,-50%) scale(.3)",opacity:0,offset:.35},
+    {transform:"translate(-50%,-50%) scale(1)",opacity:1,offset:.5},
+    {transform:"translate(-50%,-50%) scale(1.08)",opacity:.75,offset:1}
+   ],{duration:1320,easing:"linear"});
+   anim(stage.querySelector(".ka-gacha-shadow"),[
+    {transform:"translateX(-50%) scaleX(1)",opacity:.7,offset:0},
+    {transform:"translateX(-50%) scaleX(.8)",opacity:.45,offset:.07},
+    {transform:"translateX(-50%) scaleX(1.1)",opacity:.8,offset:.13},
+    {transform:"translateX(-50%) scaleX(.95)",opacity:.7,offset:.36},
+    {transform:"translateX(-50%) scaleX(.6)",opacity:0,offset:.7},
+    {transform:"translateX(-50%) scaleX(.6)",opacity:0,offset:1}
+   ],{duration:1320,easing:"linear"});
+   const radius=Math.min(stage.clientWidth*.43,145);
+   [...stage.querySelectorAll(".ka-gacha-spark")].forEach((sp,i)=>{
+    const angle=(i/12)*Math.PI*2-.4;
+    const x=Math.cos(angle)*radius,y=Math.sin(angle)*Math.min(stage.clientHeight*.42,135);
+    anim(sp,[
+     {transform:"translate(-50%,-50%) scale(0) rotate(0deg)",opacity:0,offset:0},
+     {transform:"translate(-50%,-50%) scale(0) rotate(0deg)",opacity:0,offset:.36,easing:"cubic-bezier(.15,.7,.35,1)"},
+     {transform:'translate(-50%,-50%) translate('+(x*.65)+'px,'+(y*.65)+'px) scale(1.15) rotate(70deg)',opacity:1,offset:.56,easing:"ease-out"},
+     {transform:'translate(-50%,-50%) translate('+x+'px,'+y+'px) scale(.85) rotate(140deg)',opacity:.9,offset:.82,easing:"ease-in"},
+     {transform:'translate(-50%,-50%) translate('+(x*1.05)+'px,'+(y*1.05)+'px) scale(.45) rotate(180deg)',opacity:.35,offset:1}
+    ],{duration:1320,easing:"linear"});
    });
-   const main=stage.querySelector(".ka-main-card"),flip=main.querySelector(".ka-flip");
-   anim(main,[
-    {transform:"translate(-50%,-50%) translateY(8px) rotate(-5deg) scale(.86)",offset:0},
-    {transform:"translate(-50%,-50%) translateX(48px) rotate(14deg) scale(.86)",offset:.2},
-    {transform:"translate(-50%,-50%) translateX(-48px) rotate(-12deg) scale(.86)",offset:.4},
-    {transform:"translate(-50%,-50%) translateY(18px) rotate(0) scale(.9)",offset:.58},
-    {transform:"translate(-50%,-50%) translateY(0) rotate(0) scale(1)",offset:.82},
-    {transform:"translate(-50%,-50%) scale(1)",offset:1}
-   ],{duration:1320,easing:"ease-in-out"});
-   anim(flip,[
-    {transform:"rotateY(180deg)",offset:0},
-    {transform:"rotateY(180deg)",offset:.55},
-    {transform:"rotateY(0deg)",offset:1}
-   ],{duration:1320,easing:"ease-in-out"});
   }else if(style==="shelf"){
    stage.className="ka-stage ka-shelf";
    const n=window.innerWidth<500?7:9;
@@ -1475,7 +1512,13 @@ function initFilteredShuffle(){
  function syncAnimationStyle(){
   try{
    const saved=localStorage.getItem(KSP_ANIM_KEY);
-   if(KSP_ANIMATIONS.some(x=>x[0]===saved))animationStyle=saved;
+   if(saved!==null){
+    if(KSP_ANIMATIONS.some(x=>x[0]===saved))animationStyle=saved;
+    else{
+     animationStyle="classic";
+     localStorage.setItem(KSP_ANIM_KEY,"classic");
+    }
+   }
   }catch(e){}
   el("animation").querySelectorAll('input[name="ksp-animation"]').forEach(input=>{
    input.checked=input.value===animationStyle;

@@ -422,10 +422,10 @@ main[hidden],main>[hidden]{display:none!important}
 /* Gaya animasi Kocok Sampul Pilihan */
 .ka-choice{border:0;margin:0;padding:0;min-width:0}
 .ka-choice legend{font-size:13px;font-weight:700;color:var(--ink);margin:0 0 8px;padding:0}
-.ka-options{display:flex;flex-wrap:wrap;gap:7px}
+.ka-options{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;width:100%}
 .ka-options label{position:relative;display:flex;flex:1 1 auto;min-width:0;cursor:pointer}
 .ka-options input{position:absolute;inset:0;width:100%;height:100%;min-height:0;margin:0;opacity:0;cursor:pointer;z-index:2}
-.ka-options span{display:flex;align-items:center;justify-content:center;width:100%;min-height:38px;padding:6px 10px;border:1px solid #dce8e5;border-radius:10px;background:#fff;color:var(--ink);font-size:12px;font-weight:650;text-align:center;line-height:1.25}
+.ka-options span{display:flex;align-items:center;justify-content:center;width:100%;min-height:38px;padding:5px 2px;border:1px solid #dce8e5;border-radius:10px;background:#fff;color:var(--ink);font-size:12px;font-weight:650;text-align:center;line-height:1.25;white-space:nowrap}
 .ka-options input:checked+span{background:#0f766e;border-color:#0f766e;color:#fff}
 .ka-options input:focus-visible+span{outline:3px solid #0d9488;outline-offset:2px}
 .ka-options input:disabled{cursor:default}
@@ -449,18 +449,8 @@ dialog.ka-overlay{padding:12px}
 .ka-slot .ka-window::before,.ka-slot .ka-window::after{content:"";position:absolute;left:0;right:0;height:38px;z-index:2;pointer-events:none}
 .ka-slot .ka-window::before{top:0;background:linear-gradient(#e3efeb,transparent)}
 .ka-slot .ka-window::after{bottom:0;background:linear-gradient(transparent,#e3efeb)}
-.ka-roulette{--ka-w:112px;--ka-h:168px}
-.ka-roulette .ka-track{left:0;top:0;height:100%;align-items:center;gap:12px}
-.ka-roulette .ka-reel-item{width:var(--ka-w);height:var(--ka-h)}
-.ka-center{position:absolute;z-index:2;left:50%;top:50%;width:calc(var(--ka-w) + 12px);height:calc(var(--ka-h) + 12px);transform:translate(-50%,-50%);border:2px solid #0f766e;border-radius:11px;pointer-events:none}
-.ka-pointer{position:absolute;z-index:4;left:50%;width:0;height:0;transform:translateX(-50%);border-left:11px solid transparent;border-right:11px solid transparent;filter:drop-shadow(0 1px 1px rgba(0,0,0,.15))}
-.ka-pointer-top{top:29px;border-top:16px solid #0f766e}
-.ka-pointer-bottom{bottom:29px;border-bottom:16px solid #0f766e}
-.ka-card{position:absolute;left:50%;top:50%;width:var(--ka-w);height:var(--ka-h);transform:translate(-50%,-50%);will-change:transform}
-.ka-main-card{z-index:10}
 .ka-flip{position:relative;width:100%;height:100%;transform-style:preserve-3d}
 .ka-face{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden}
-.ka-back{transform:rotateY(180deg)}
 .ka-shelf{background:linear-gradient(#f7f5ef,#eee9dd)}
 .ka-shelf-row{position:absolute;left:12px;right:12px;bottom:39px;display:flex;align-items:flex-end;justify-content:center;gap:4px}
 .ka-shelf-book{position:relative;flex:0 1 48px;min-width:0}
@@ -478,15 +468,34 @@ dialog.ka-overlay{padding:12px}
  .ka-box{--ka-w:158px;--ka-h:235px;padding:22px 20px 18px}
  .ka-box:not(.ka-wide){width:min(400px,100%)}
  .ka-stage{height:320px}
- .ka-roulette{--ka-w:132px;--ka-h:198px}
- .ka-pointer-top{top:34px}.ka-pointer-bottom{top:auto;bottom:34px}
  .ka-shelf-book{flex-basis:56px}
  .ka-side{width:50px}
 }
 @media(max-height:480px){
  .ka-box{--ka-w:100px;--ka-h:149px;padding:10px;gap:6px}
  .ka-stage{height:220px}
- .ka-roulette{--ka-w:88px;--ka-h:132px}
- .ka-pointer-top{top:23px}.ka-pointer-bottom{bottom:23px}
  .ka-shelf-book{height:145px!important}
 }
+
+/* Kapsul Gacha */
+.ka-gacha{--g:150px;background:radial-gradient(circle at 50% 45%,#fffdf3 0,#fbf5e6 48%,#e7f5ef 100%)}
+.ka-gacha-glow{position:absolute;left:50%;top:50%;width:280px;height:280px;transform:translate(-50%,-50%);border-radius:50%;background:radial-gradient(circle,rgba(255,255,255,.98) 0,rgba(255,239,177,.65) 30%,rgba(255,239,177,0) 70%);opacity:0;pointer-events:none}
+.ka-gacha-shadow{position:absolute;left:50%;top:calc(50% + var(--g)/2 + 2px);width:118px;height:14px;border-radius:50%;background:rgba(15,75,67,.17);transform:translateX(-50%);filter:blur(2px)}
+.ka-gacha-prize{position:absolute;z-index:3;left:50%;top:50%;width:var(--ka-w);height:var(--ka-h);transform:translate(-50%,-50%);opacity:0;will-change:transform}
+.ka-gacha-half{position:absolute;z-index:5;left:50%;top:50%;width:var(--g);height:calc(var(--g)/2);will-change:transform}
+.ka-gacha-top{transform:translate(-50%,-100%);transform-origin:50% 100%;border-radius:150px 150px 8px 8px;background:radial-gradient(circle at 28% 25%,#5eead4 0,#14b8a6 28%,#0d9488 65%,#0f766e 100%);border:2px solid #0f766e;box-shadow:inset 0 -8px 0 rgba(15,118,110,.28)}
+.ka-gacha-bottom{z-index:4;transform:translateX(-50%);transform-origin:50% 0;border-radius:8px 8px 150px 150px;background:radial-gradient(circle at 35% 15%,#fffef8 0,#fff5dc 55%,#f1dfb9 100%);border:2px solid #d8c59f;border-top:4px solid #fff8e7;box-shadow:0 8px 16px rgba(15,75,67,.13)}
+.ka-gacha-shine{position:absolute;left:22px;top:13px;width:28px;height:15px;border-radius:50%;background:rgba(255,255,255,.72);transform:rotate(-35deg)}
+.ka-gacha-top::after{content:"";position:absolute;right:0;left:0;bottom:8px;height:5px;background:rgba(255,248,231,.65)}
+.ka-gacha-face{position:absolute;left:50%;top:17px;width:52px;height:29px;transform:translateX(-50%)}
+.ka-gacha-face i{position:absolute;top:0;width:7px;height:10px;border-radius:50%;background:#234f49}
+.ka-gacha-face i:first-child{left:9px}.ka-gacha-face i:nth-child(2){right:9px}
+.ka-gacha-face b{position:absolute;left:20px;top:12px;width:12px;height:7px;border:2px solid #234f49;border-top:0;border-radius:0 0 12px 12px}
+.ka-gacha-face::before,.ka-gacha-face::after{content:"";position:absolute;top:12px;width:10px;height:6px;border-radius:50%;background:#f4b6a6;opacity:.8}
+.ka-gacha-face::before{left:-2px}.ka-gacha-face::after{right:-2px}
+.ka-gacha-spark{position:absolute;z-index:6;left:50%;top:50%;width:17px;height:17px;background:#e9bd55;clip-path:polygon(50% 0,62% 36%,100% 50%,62% 64%,50% 100%,38% 64%,0 50%,38% 36%);opacity:0;pointer-events:none}
+.ka-gacha-spark:nth-of-type(3n){background:#0d9488;width:11px;height:11px}
+.ka-gacha-spark:nth-of-type(4n){background:#fff;width:13px;height:13px;filter:drop-shadow(0 0 2px #e9bd55)}
+@media(min-width:650px){.ka-options{gap:8px}.ka-options span{font-size:13px;padding:6px 10px}.ka-gacha{--g:170px}}
+@media(max-width:360px){.ka-options{gap:3px}.ka-options span{font-size:11px;padding-left:1px;padding-right:1px}}
+@media(max-height:480px){.ka-gacha{--g:110px}}
