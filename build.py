@@ -558,10 +558,12 @@ def main():
         aa[i].extend([author_display(authors[i]["a"]),min(pages0) if pages0 else 0,max(pages0) if pages0 else 0,
                       [t0 for t0,_ in info["tags"].most_common(3)]])
     build_s52(books,aa)
+    import author_compare
+    author_compare.build(BASE,books,aa,dump,J)
     dump("data/authors.json",aa)
     dump("data/tags.json",tagdata)
     version=hashlib.sha256((json.dumps([books,tagdata,aa],ensure_ascii=False,separators=(",",":"))+
-        "".join(open(SITE+"/assets/"+f,encoding="utf-8").read() for f in ["app.js","style.css","s52.json","s52_authors.json"] if os.path.exists(SITE+"/assets/"+f))).encode()).hexdigest()[:12]
+        "".join(open(SITE+"/assets/"+f,encoding="utf-8").read() for f in ["app.js","style.css","s52.json","s52_authors.json"] if os.path.exists(SITE+"/assets/"+f))+"".join(open(f,encoding="utf-8").read() for f in sorted(glob.glob(SITE+"/data/compare/*.json")))).encode()).hexdigest()[:12]
     dump("data/manifest.json",{"n":len(books),"chunks":chunks,"shelves":shelves,"updated":updated,"vip_known":vip_known,"authors":len(authors),"v":version})
 
     pages=[]
@@ -661,7 +663,7 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
     eligible_authors=[a0 for a0 in aa if a0[2]>=2]
     body=f'<div class="pagehead author-intro"><p class="crumb" id="author-back"><a href="index.html">← Beranda</a></p><h1 id="author-title">Penulis Favorit</h1><p class="lead" id="author-lead">Penulis dengan 2 novel GL atau lebih. Pilih penulis untuk membuka rak mini berisi sampul buku, sinopsis lengkap, Kocok Sampul, dan Bandingkan.</p><div class="author-stats" id="author-stats"><div><b>{F(len(eligible_authors))}</b><span>penulis</span></div><div><b>{F(sum(a0[2] for a0 in eligible_authors))}</b><span>novel di etalase</span></div><div><b>{F(len(books))}</b><span>novel dalam koleksi</span></div></div></div>'
     body+='<section id="author-list-section"><div class="author-searchbox"><span aria-hidden="true">⌕</span><input id="aq" type="search" aria-label="Cari penulis" placeholder="Cari penulis, genre, atau tempel tautan 52shuku…"><button type="button" id="aq-clear">Hapus</button></div><div class="author-sort"><span class="chiplabel">URUTAN</span><button type="button" class="chip on" data-asort="2" aria-pressed="true">Terbanyak Karyanya</button><button type="button" class="chip" data-asort="3" aria-pressed="false">Terbanyak Disukai</button></div><p id="author-info" role="status"></p><ol id="authors" class="author-directory"></ol><div id="author-more" class="more"></div></section>'
-    body+='<div id="author-source-tabs" class="author-source-tabs" role="tablist" aria-label="Sumber novel" hidden><button type="button" role="tab" id="tab-jj" aria-controls="author-books" aria-selected="true">Di JJWXC</button><button type="button" role="tab" id="tab-s52" aria-controls="author-s52" aria-selected="false">Di 52shuku</button></div><div id="author-source-grid"><section id="author-books" hidden><div id="grid" class="grid"></div><nav id="more" class="more" aria-label="Halaman hasil"></nav></section><section id="author-s52" aria-labelledby="tab-s52" hidden></section></div>'
+    body+='<div id="author-compare-head" class="author-compare-head" hidden><span>JJWXC</span><span>52shuku</span></div><section id="author-books" aria-label="Perbandingan novel" hidden><div id="grid" class="grid"></div><nav id="more" class="more" aria-label="Halaman hasil"></nav></section>'
     page("penulis.html","Penulis Favorit · Rak JJWXC GL",body,"authors","authors")
     write("robots.txt","User-agent: *\nDisallow: /\n")
 

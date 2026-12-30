@@ -280,25 +280,66 @@ function inRange(v,spec){
 async function catalog(books){
  if(S.mode==="authors"){
   const params=new URLSearchParams(location.search);
-  const sorted=books.map((b,i)=>({b,i})).sort((x,y)=>(y.b[8]-x.b[8])||(y.b[9]-x.b[9])||x.i-y.i).map(x=>x.b);
-  const PAGE=24,pages=Math.max(1,Math.ceil(sorted.length/PAGE));
-  let page=Math.min(pages,Math.max(1,parseInt(params.get("page")||"1",10)||1));
-  function draw(scroll){
-   visible=new Map();
-   const start=(page-1)*PAGE;
-   $("grid").innerHTML=sorted.slice(start,start+PAGE).map((b,i)=>card(b,start+i+1)).join("")||'<div class="empty"><h2>Belum ada novel penulis ini di JJWXC</h2></div>';
-   $("more").innerHTML=pages>1?'<button class="btn" type="button" id="prev" '+(page===1?"disabled":"")+'>← Sebelumnya</button><span>Halaman '+fmt(page)+' / '+fmt(pages)+'</span><button class="btn" type="button" id="next" '+(page===pages?"disabled":"")+'>Berikutnya →</button>':'';
-   if(pages>1){
-    $("prev").onclick=()=>{page--;draw(true);};
-    $("next").onclick=()=>{page++;draw(true);};
-   }
-   const p=new URLSearchParams();
-   if(params.get("a"))p.set("a",params.get("a"));
-   if(page>1)p.set("page",String(page));
-   history.replaceState(null,"",location.pathname+(p.toString()?"?"+p.toString():"")+location.hash);
-   if(scroll)$("author-books").scrollIntoView({block:"start"});
+  const ai=A.findIndex(x=>x[0]===params.get("a"));
+  if(ai<0)throw new Error("Penulis tidak ditemukan");
+  const a=A[ai];
+  let h=2166136261;
+  for(let i=0;i<String(a[0]).length;i++){h^=String(a[0]).charCodeAt(i);h=Math.imul(h,16777619)>>>0;}
+  const shard=String((h>>>0)%64).padStart(2,"0");
+  const data=(await get("data/compare/"+shard+".json"))[String(a[0])]||{both:[],only52:[]};
+  const current=new Map(books.map(b=>[String(b[0]),b]));
+  const paired=new Set(data.both.filter(x=>x[2]).map(x=>String(x[0].id)));
+  const sorted=books.filter(b=>!paired.has(String(b[0]))).map((b,i)=>({b,i}))
+   .sort((x,y)=>(y.b[8]-x.b[8])||(y.b[9]-x.b[9])||x.i-y.i).map(x=>x.b);
+  visible=new Map();
+
+  function left(b,existing){
+   const cv=/^https?:\/\//i.test(b.cv||"")?b.cv:"";
+   const title=b.t&&!/[\u3400-\u9fff]/.test(b.t)?b.t:(existing?"Judul sedang diterjemahkan":null);
+   const fallback=title||"/";
+   const image=(cv?'<img src="'+esc(cv)+'" alt="" loading="lazy" referrerpolicy="no-referrer">':'')+
+    '<span class="cmp-cover-fallback">'+esc((title||a[5]||"JJWXC").slice(0,2))+'</span>';
+   const action=existing?'<button type="button" class="cmp-cover" data-open="'+esc(b.id)+'" aria-label="Buka sinopsis '+esc(title||b.z)+'">'+image+'</button>':
+    '<a class="cmp-cover" href="'+esc(link([b.id]))+'" target="_blank" rel="noopener noreferrer" aria-label="Buka novel di JJWXC">'+image+'</a>';
+   const heading=title||((b.w||"")||"Novel di JJWXC");
+   const meta=[b.p?fmt(b.p)+" hal.":"",b.s||"",b.f!=null?fmt(b.f)+" suka":""].filter(Boolean).join(" · ");
+   return '<div class="cmp-side cmp-jj"><span class="cmp-source">JJWXC</span><div class="cmp-book">'+action+
+    '<div class="cmp-text"><h3>'+(existing?'<button type="button" data-open="'+esc(b.id)+'">'+esc(heading)+'</button>':esc(heading))+'</h3>'+
+    '<p class="cmp-zh" lang="zh">'+esc(b.z)+'</p>'+(meta?'<p class="cmp-meta">'+esc(meta)+'</p>':'')+
+    '<div class="cmp-links"><a class="readlink" href="'+esc(link([b.id]))+'" target="_blank" rel="noopener noreferrer">Buka di JJWXC ↗</a>'+
+    b.extra+'</div>'+(b.in52?'<span class="cmp-in52">✓ Ada di 52shuku</span>':'')+'</div></div></div>';
   }
-  draw(false);
+  function fromCurrent(b,w){
+   visible.set(String(b[0]),b);
+   const chosen=CMP.some(c=>String(c.b[0])===String(b[0]));
+   return left({id:String(b[0]),z:b[1],t:displayTitle(b),cv:b[21],f:b[8],p:pageCount(b),s:b[6],in52:!!w,
+    extra:'<button type="button" class="cmpbtn '+(chosen?"on":"")+'" data-cmp="'+esc(b[0])+'" aria-pressed="'+chosen+'" aria-label="Bandingkan '+esc(displayTitle(b))+'">'+(chosen?"✓ Dipilih":"⇄ Banding")+'</button>'},true);
+  }
+  function right(w){
+   const url=/^https?:\/\//i.test(w[1])?w[1]:"https://www.52shuku.net/gl/"+w[1];
+   const title=w[2]&&!/[\u3400-\u9fff]/.test(w[2])?w[2]:"Judul 52shuku";
+   return '<div class="cmp-side cmp-52"><span class="cmp-source">52shuku</span><div class="cmp-52-body s52-work"><h3>'+esc(title)+'</h3><p lang="zh">'+esc(w[0])+
+    '</p><a class="readlink" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">Buka di 52shuku ↗</a></div></div>';
+  }
+  const rows=[];
+  for(const [j,w,isCurrent] of data.both){
+   const b=isCurrent?current.get(String(j.id)):null;
+   const l=b?fromCurrent(b,w):left(Object.assign({},j,{t:j.t||w[2]||"",extra:"",in52:true}),false);
+   rows.push('<article class="cmp-row" data-kind="both"><div class="cmp-row-status"><span class="cmp-both">Ada di keduanya</span></div>'+l+right(w)+'</article>');
+  }
+  for(const b of sorted){
+   rows.push('<article class="cmp-row" data-kind="jj"><div class="cmp-row-status"></div>'+fromCurrent(b,null)+
+    '<div class="cmp-side cmp-52"><span class="cmp-source">52shuku</span><p class="cmp-missing">Belum ada di 52shuku</p></div></article>');
+  }
+  for(const w of data.only52){
+   rows.push('<article class="cmp-row" data-kind="s52"><div class="cmp-row-status"></div><div class="cmp-side cmp-jj"><span class="cmp-source">JJWXC</span><p class="cmp-missing">Tidak ditemukan di data JJWXC</p></div>'+right(w)+'</article>');
+  }
+  $("grid").innerHTML=rows.join("")||'<div class="empty"><h2>Belum ada novel penulis ini</h2></div>';
+  const count=$("author-both-count");
+  if(count)count.textContent="Ada di keduanya: "+fmt(data.both.length);
+  $("more").innerHTML="";
+  const p=new URLSearchParams();p.set("a",String(a[0]));
+  history.replaceState(null,"",location.pathname+"?"+p.toString()+location.hash);
   document.body.dataset.ready="1";
   return;
  }
@@ -733,34 +774,9 @@ async function authorList(){
        $("author-lead").textContent=fmt(a[2])+" novel · "+fmt(a[3])+" total favorit";
     const summary=document.createElement("div");
     summary.className="author-source-summary";
-    summary.innerHTML='<div class="author-pill"><b>JJWXC: '+fmt(a[2])+' judul</b></div><div class="author-pill secondary"><b>52shuku: '+fmt(a[9])+' judul</b></div>';
+    summary.innerHTML='<div class="author-pill"><b>JJWXC: '+fmt(a[2])+' judul</b></div><div class="author-pill secondary"><b>52shuku: '+fmt(a[9])+' judul</b></div><div class="author-pill cmp-count"><b id="author-both-count">Ada di keduanya: …</b></div>';
     $("author-lead").after(summary);
-    const tabs=$("author-source-tabs"),panel52=$("author-s52");
-    tabs.hidden=false;$("author-source-grid").classList.add("active");
-    $("tab-jj").textContent="Di JJWXC ("+fmt(a[2])+")";
-    $("tab-s52").textContent="Di 52shuku ("+fmt(a[9])+")";
-    const choose=which=>{
-      const jj=which==="jj";
-      $("author-source-grid").dataset.source=which;
-      $("tab-jj").setAttribute("aria-selected",String(jj));
-      $("tab-s52").setAttribute("aria-selected",String(!jj));
-      $("tab-jj").tabIndex=jj?0:-1;$("tab-s52").tabIndex=jj?-1:0;
-    };
-    panel52.hidden=false;panel52.innerHTML='<h2>Di 52shuku ('+fmt(a[9])+')</h2><p>Memuat novel 52shuku…</p>';
-    $("author-books").setAttribute("role","tabpanel");panel52.setAttribute("role","tabpanel");
-    $("author-books").setAttribute("aria-labelledby","tab-jj");
-    choose("jj");
-    $("tab-jj").onclick=()=>choose("jj");$("tab-s52").onclick=()=>choose("s52");
-    tabs.addEventListener("keydown",e=>{
-      if(e.key==="ArrowLeft"||e.key==="ArrowRight"){
-        e.preventDefault();const next=$("author-source-grid").dataset.source==="jj"?"s52":"jj";
-        choose(next);$(next==="jj"?"tab-jj":"tab-s52").focus();
-      }
-    });
-    get("assets/s52_authors.json").then(data=>{
-      const works=s52Works(data,a);
-      panel52.innerHTML='<h2>Di 52shuku ('+fmt(works.length)+')</h2>'+s52Cards(works);
-    }).catch(()=>{panel52.innerHTML='<p class="empty">Data 52shuku belum dapat dimuat. Muat ulang halaman untuk mencoba lagi.</p>';});
+    $("author-compare-head").hidden=false;
    const maps=await Promise.all([get("data/manifest.json"),get("data/tags.json")]);
    M=maps[0];T=maps[1];G=M.shelves;
    const books=await loadFiles(M.chunks);
