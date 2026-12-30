@@ -146,6 +146,10 @@ def build(base, books, aa, dump, J, removed_short=()):
                     aliases[str(it.get("url") or "")] = parts
 
     translations = {}
+    try:
+        COMPARE_TITLES = load(base + "/jjwxc-gl-build/text_overrides.json").get("compare", {})
+    except Exception:
+        COMPARE_TITLES = {}
     for x in load(base + "/translations/cache.jsonl") or []:
         if isinstance(x, dict) and "k" in x and "v" in x:
             translations[x["k"]] = x["v"]
@@ -211,6 +215,7 @@ def build(base, books, aa, dump, J, removed_short=()):
                 if os.path.exists(p):
                     with open(p, "rb") as f: r["cv"] = J.extract_cover(f.read())
             t = r.get("t") or translations.get(r["z"]) or ""
+            t = COMPARE_TITLES.get(str(r["z"]).strip(), t)
             if not isinstance(t, str) or re.search(r"[\u3400-\u9fff]", t): t = ""
             return {"id":nid, "z":r["z"], "t":t, "cv":r.get("cv") or "",
                     "f":number(r["f"]) if r.get("f") not in (None, "") else None,
@@ -221,6 +226,9 @@ def build(base, books, aa, dump, J, removed_short=()):
         only52 = []
         for wi, w in enumerate(works):
             entry = list(w[:3])
+            if str(entry[0]).strip() in COMPARE_TITLES:
+                while len(entry) < 3: entry.append("")
+                entry[2] = COMPARE_TITLES[str(entry[0]).strip()]
             if wi in pairs:
                 nid = pairs[wi]
                 both.append([enriched(nid), entry, 1 if nid in current_ids else 0])
