@@ -562,8 +562,10 @@ def main():
     author_compare.build(BASE,books,aa,dump,J)
     dump("data/authors.json",aa)
     dump("data/tags.json",tagdata)
+    import s52_similarity
+    s52_similarity.build(BASE,books,aa,kept,tagdata,shelves,genres,dump)
     version=hashlib.sha256((json.dumps([books,tagdata,aa],ensure_ascii=False,separators=(",",":"))+
-        "".join(open(SITE+"/assets/"+f,encoding="utf-8").read() for f in ["app.js","style.css","s52.json","s52_authors.json"] if os.path.exists(SITE+"/assets/"+f))+"".join(open(f,encoding="utf-8").read() for f in sorted(glob.glob(SITE+"/data/compare/*.json")))).encode()).hexdigest()[:12]
+        "".join(open(SITE+"/assets/"+f,encoding="utf-8").read() for f in ["app.js","style.css","s52.json","s52_authors.json"] if os.path.exists(SITE+"/assets/"+f))+"".join(open(f,encoding="utf-8").read() for f in sorted(glob.glob(SITE+"/data/compare/*.json")+glob.glob(SITE+"/assets/s52sim/*.json")))).encode()).hexdigest()[:12]
     dump("data/manifest.json",{"n":len(books),"chunks":chunks,"shelves":shelves,"updated":updated,"vip_known":vip_known,"authors":len(authors),"v":version})
 
     pages=[]
@@ -604,7 +606,7 @@ def main():
             for n,s0 in enumerate(shelves[:limit],1):
                 out+=f'<a class="shelf home-shelf" style="--accent:{palette[(n-1)%len(palette)]}" href="rak/{s0["slug"]}.html"><span class="zh">Rak {n}</span><b>{E(s0["name"])}</b><span class="home-shelf-desc" title="{E(s0["desc"])}">{E(s0["desc"])}</span><span class="home-shelf-bottom"><span class="home-shelf-count">{F(s0["n"])} novel</span><span aria-hidden="true">↗</span></span></a>'
             return out+"</div>"
-        out='<div class="directory-search"><label for="shelf-search">Cari rak</label><span class="clearwrap"><input id="shelf-search" type="search" placeholder="Cari nama rak atau tema: opera, kiamat, kampus…" autocomplete="off"><button type="button" id="shelf-clear" class="clear" aria-label="Hapus pencarian rak" hidden>×</button></span><p id="shelf-info" class="small" role="status">'+F(len(shelves))+f' rak dalam {len(GROUPS)} bagian</p></div>'
+        out='<div class="directory-search"><label for="shelf-search">Cari rak</label><span class="clearwrap"><input id="shelf-search" type="search" placeholder="Cari rak, atau tempel tautan 52shuku untuk cerita serupa…" autocomplete="off"><button type="button" id="shelf-clear" class="clear" aria-label="Hapus pencarian rak" hidden>×</button></span><p id="shelf-info" class="small" role="status">'+F(len(shelves))+f' rak dalam {len(GROUPS)} bagian</p></div>'
         n=0
         for gi,(gn,_) in enumerate(GROUPS):
             group=[s0 for s0 in shelves if s0["group"]==gi]

@@ -281,3 +281,9 @@ h1,h1 *,h2,h2 *,h3,h3 *,h4,h4 *{font-style:normal}
  .author-source-summary .author-pill{flex:1 1 40%;padding:8px;font-size:12px}
  .author-source-summary .author-pill.cmp-count{flex-basis:100%}
 }
+
+/* Similar novels from a 52shuku link */
+.genre-similar{margin:20px 0 32px}
+.genre-similar>h2{margin:0 0 12px;font-size:23px;line-height:1.35;overflow-wrap:anywhere}
+.genre-similar-shelves{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 18px}
+.genre-similar-shelves .chip{display:inline-flex;align-items:center;text-decoration:none;background:#eff6f5;color:#0f766e;border:1px solid #cce3df;border-radius:999px;padding:7px 12px;font-size:13px;font-weight:600}

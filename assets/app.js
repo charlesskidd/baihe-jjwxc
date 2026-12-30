@@ -742,6 +742,11 @@ async function authorList(){
   }
   if(S.mode==="genres"){
    const input=$("shelf-search"),clear=$("shelf-clear");
+   const result=document.createElement("section");
+   result.id="genre-similar";result.className="genre-similar";result.hidden=true;
+   result.setAttribute("aria-live","polite");
+   document.querySelector(".directory-search").after(result);
+   let seq=0,timer=null;
    function drawShelves(){
     const q=norm(input.value),tokens=q.split(/\s+/).filter(Boolean);
     let n=0;
@@ -754,11 +759,88 @@ async function authorList(){
      sec.hidden=!visibleN;
     });
     clear.hidden=!input.value;
+    $("shelf-info").hidden=false;
     $("shelf-info").textContent=fmt(n)+" rak"+(q?" ditemukan":" dalam "+document.querySelectorAll(".directory-section").length+" bagian");
     $("shelf-empty").hidden=!!n;
    }
-   input.addEventListener("input",drawShelves);
-   clear.onclick=()=>{input.value="";drawShelves();input.focus();};
+   function hideDirectory(){
+    document.querySelectorAll(".directory-section").forEach(sec=>sec.hidden=true);
+    $("shelf-info").hidden=true;$("shelf-empty").hidden=true;
+   }
+   async function similar(parsed,token){
+    try{
+     const s=parsed.slug;
+     let first=(s[0]||"").toLowerCase();
+     if(!/^[a-z0-9]$/.test(first))first="other";
+     let data={},shelfNames=[];
+     if(s){
+      try{const packed=await get("assets/s52sim/"+first+".json");data=packed.items;shelfNames=packed.shelves;}
+      catch(e){
+       // A nonexistent shard is only an unmatched lookup.
+       if(!String(e.message||e).includes("404"))throw e;
+      }
+     }
+     if(token!==seq)return;
+     let key=Object.prototype.hasOwnProperty.call(data,s)?s:null;
+     if(!key){
+      const hits=Object.keys(data).filter(k=>k.toLowerCase()===s.toLowerCase());
+      if(hits.length===1)key=hits[0];
+     }
+     if(!key){
+      if(!parsed.url){result.hidden=true;drawShelves();return;}
+      hideDirectory();result.hidden=false;
+      result.innerHTML='<p class="empty">Novel ini tidak ditemukan dalam daftar GL 52shuku kami. Periksa tautan atau kode novelnya.</p>';
+      return;
+     }
+     const item=data[key];item.g=item.g.map(g=>Array.isArray(g)?g:shelfNames[g]);
+     hideDirectory();result.hidden=false;
+     const heading='<h2>Mirip dengan '+esc(item.t)+' (52shuku)</h2>';
+     const chips='<div class="genre-similar-shelves" aria-label="Rak yang sesuai">'+item.g.map(g=>'<a class="chip" href="'+esc(R+"rak/"+g[0]+".html")+'">'+esc(g[1])+'</a>').join("")+'</div>';
+     result.innerHTML=heading+chips+'<p class="small">Memuat novel serupa…</p>';
+     const buckets=[...new Set(item.ids.map(id=>Number(id)%32))];
+     const loaded=await Promise.all([
+      T.length?Promise.resolve(T):get("data/tags.json"),
+      ...buckets.map(b=>get("data/simcards/"+String(b).padStart(3,"0")+".json"))
+     ]);
+     if(token!==seq)return;
+     T=loaded[0];
+     const books=new Map();
+     if(!A.length)A=[];
+     for(const shard of loaded.slice(1)){
+      for(const [ai,a] of Object.entries(shard.a))A[Number(ai)]=a;
+      for(const [id,b] of Object.entries(shard.b))books.set(id,b);
+     }
+     visible=new Map();
+     const cards=item.ids.map(id=>books.get(String(id))).filter(Boolean);
+     result.innerHTML=heading+chips+'<div class="grid" id="genre-similar-grid">'+cards.map((b,i)=>card(b,i+1)).join("")+'</div>';
+    }catch(e){
+     if(token!==seq)return;
+     hideDirectory();result.hidden=false;
+     result.innerHTML='<p class="empty">Novel serupa gagal dimuat. Coba lagi.</p>';
+     console.error(e);
+    }
+   }
+   function search(immediate){
+    clearTimeout(timer);
+    const token=++seq;
+    result.hidden=true;
+    const value=input.value.trim();
+    // Accept copied text containing a URL and path-only 52shuku slugs.
+    const path=value.match(/^(?:\/?gl\/)?(?:[^\/\s]+\/)?([A-Za-z0-9]+(?:_\d+)?)(?:\.html?)?$/i);
+    const parsed=parseS52(path&&value.includes("/")?path[1]:value);
+    clear.hidden=!input.value;
+    if(value&&parsed){
+     if(parsed.url){
+      hideDirectory();result.hidden=false;
+      result.innerHTML='<p class="small">Mencari novel serupa…</p>';
+     }else drawShelves();
+     if(immediate)similar(parsed,token);
+     else timer=setTimeout(()=>similar(parsed,token),250);
+    }else drawShelves();
+   }
+   input.addEventListener("input",()=>search(false));
+   input.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();search(true);}});
+   clear.onclick=()=>{input.value="";search(true);input.focus();};
    document.body.dataset.ready="1";return;
   }
   if(S.mode==="authors"){
