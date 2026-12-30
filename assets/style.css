@@ -399,3 +399,22 @@ main[hidden],main>[hidden]{display:none!important}
  .ksp-result-actions{grid-template-columns:repeat(3,minmax(0,1fr));align-self:end}
  .ksp-result-actions #ksp-detail{grid-column:auto}
 }
+
+/* Kocok Sampul Pilihan: collapsed by default */
+.ksp-card{gap:14px}
+.ksp-card.is-expanded{gap:20px}
+.home-ksp .ksp-card{scroll-margin-top:110px}
+.ksp-header{display:flex;flex-direction:column;gap:14px;min-width:0}
+.ksp-heading{min-width:0}
+.ksp-toggle{display:flex;align-items:center;justify-content:center;width:100%;min-height:44px;padding:10px 16px;border:0;border-radius:12px;background:#0f766e;color:#fff;font-size:14px;font-weight:700;white-space:nowrap}
+.ksp-toggle:hover{background:#115e59}
+.ksp-toggle .ksp-close-label,.ksp-card.is-expanded .ksp-open-label{display:none}
+.ksp-card.is-expanded .ksp-close-label{display:inline}
+.ksp-card.is-expanded .ksp-header{flex-direction:row;align-items:flex-start;justify-content:space-between}
+.ksp-card.is-expanded .ksp-toggle{width:auto;flex:none;min-height:36px;padding:5px 10px;background:transparent;color:#0f766e;font-size:13px;text-decoration:underline;text-underline-offset:3px}
+.ksp-card.is-expanded .ksp-toggle:hover{background:var(--soft)}
+.ksp-panel-inner{display:flex;flex-direction:column;gap:20px;min-width:0}
+@media(min-width:650px){
+ .ksp-header{flex-direction:row;align-items:center;justify-content:space-between;gap:28px}
+ .ksp-toggle{width:auto;flex:none}
+}

@@ -1115,6 +1115,7 @@ function initFilteredShuffle(){
  const statusOpts=[["","Semua"],["Tamat","Tamat"],["Berlanjut","Berlanjut"],["Ditunda","Ditunda"]];
  const vipOpts=[["","Semua"],["free","Gratis"],["vip","VIP"]];
  const state={status:"",vip:"",tags:new Set(),excluded:[]};
+ let openedOnce=false;
  let data=null,loading=null,pool=[],prepared=[],genres=[],tags=[],authors=[],popular=[],picked=null,previous=null,resultSeq=0,lastTagCounts=new Map(),searchOpen=false,excludeTimer=null;
 
  function retainRender(container,html){
@@ -1131,6 +1132,7 @@ function initFilteredShuffle(){
   return t?(t[1]||(/[\u3400-\u9fff]/.test(t[0])?"Tag sedang diterjemahkan":t[0])):"";
  }
  function ensure(){
+  if(!openedOnce)return Promise.resolve(null);
   if(data)return Promise.resolve(data);
   if(loading)return loading;
   el("retry").hidden=true;
@@ -1341,7 +1343,42 @@ function initFilteredShuffle(){
   if(data)update();else ensure();
  }
 
- ["pointerdown","focusin","touchstart"].forEach(ev=>root.addEventListener(ev,()=>{ensure();},{passive:true}));
+ const cardEl=root.querySelector(".ksp-card"),panel=el("panel"),toggle=el("toggle");
+ let expanded=false,collapseAnim=null;
+ toggle.addEventListener("click",()=>{
+  const fromHeight=panel.hidden?0:panel.getBoundingClientRect().height;
+  const fromOpacity=panel.hidden?0:Number(getComputedStyle(panel).opacity);
+  if(collapseAnim){collapseAnim.onfinish=null;collapseAnim.cancel();collapseAnim=null;}
+  expanded=!expanded;
+  cardEl.classList.toggle("is-collapsed",!expanded);
+  cardEl.classList.toggle("is-expanded",expanded);
+  toggle.setAttribute("aria-expanded",String(expanded));
+  if(expanded){
+   openedOnce=true;
+   panel.hidden=false;
+   ensure();
+  }else{
+   closeSearch();
+   const top=cardEl.getBoundingClientRect().top;
+   if(top<0)cardEl.scrollIntoView({behavior:"instant",block:"start"});
+  }
+  const reduce=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if(reduce||!panel.animate){
+   panel.hidden=!expanded;
+   return;
+  }
+  const toHeight=expanded?panel.scrollHeight:0;
+  panel.style.overflow="hidden";
+  collapseAnim=panel.animate([
+   {height:fromHeight+"px",opacity:fromOpacity},
+   {height:toHeight+"px",opacity:expanded?1:0}
+  ],{duration:260,easing:"ease-in-out"});
+  collapseAnim.onfinish=()=>{
+   panel.style.overflow="";
+   panel.hidden=!expanded;
+   collapseAnim=null;
+  };
+ });
  el("retry").onclick=()=>ensure();
  ["pages","genre","match"].forEach(id=>el(id).addEventListener("change",()=>{if(data)update();else ensure();}));
  root.addEventListener("click",e=>{
@@ -1398,17 +1435,6 @@ function initFilteredShuffle(){
  el("reset").onclick=reset;
  el("go").onclick=()=>shuffle(false);
 
- if("IntersectionObserver" in window){
-  const observer=new IntersectionObserver(entries=>{
-   if(entries.some(e=>e.isIntersecting)){
-    observer.disconnect();
-    const start=()=>ensure();
-    if("requestIdleCallback" in window)window.requestIdleCallback(start,{timeout:1200});else setTimeout(start,200);
-   }
-  },{rootMargin:"300px 0px"});
-  const observe=()=>observer.observe(root);
-  if(document.readyState==="complete")observe();else window.addEventListener("load",observe,{once:true});
- }
 }
 
 })();
