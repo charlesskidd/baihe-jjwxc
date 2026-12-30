@@ -147,13 +147,13 @@ function pickRandom(books,previous){
  return books[Math.floor(Math.random()*books.length)];
 }
 let shuffleBusy=false;
-function randomOpen(books,previous){
+function randomOpen(books,previous,onComplete=null,chosen=null){
  if(shuffleBusy)return;
  if(!books.length){notify("Tidak ada judul untuk dikocok — hapus pencarian atau filter dulu");return;}
- const b=pickRandom(books,previous);if(!b)return;
- randomContext={books,id:b[0]};
- visible.set(b[0],b);
- if(books.length===1){openDetail(b[0],true,b);return;}
+ const b=chosen||pickRandom(books,previous);if(!b)return;
+ if(!onComplete)randomContext={books,id:b[0]};
+ if(!onComplete)visible.set(b[0],b);
+ if(books.length===1&&!onComplete){openDetail(b[0],true,b);return;}
  shuffleBusy=true;
  let overlay=$("kc-overlay");
  if(!overlay){
@@ -163,7 +163,7 @@ function randomOpen(books,previous){
   overlay.addEventListener("cancel",e=>e.preventDefault());
  }
  const frames=[];let last=null,guard=0;
- while(frames.length<7&&guard++<60){
+ while(books.length>1&&frames.length<7&&guard++<60){
   const x=books[Math.floor(Math.random()*books.length)];
   if(x===last||x===b||(books.length>8&&frames.includes(x)))continue;
   frames.push(x);last=x;
@@ -182,11 +182,12 @@ function randomOpen(books,previous){
   overlay.classList.add("kc-done");
   setTimeout(()=>{
    overlay.close();overlay.classList.remove("kc-done");shuffleBusy=false;
+   if(onComplete){onComplete(b);return;}
    document.querySelectorAll("#grid .book").forEach(el=>{
     if(el.dataset.id===String(b[0])){el.classList.add("bk-hl");setTimeout(()=>el.classList.remove("bk-hl"),1800);}
    });
    openDetail(b[0],true,b);
-  },430);
+  },books.length===1?300:430);
  }
  step();
 }
@@ -1107,6 +1108,187 @@ const jjInitial=(()=>{
   console.error(e);
  }
 })();
+const KSP_ANIMATIONS=[["classic","Klasik"],["slot","Rol Slot"],["cards","Kartu 3D"],["roulette","Pita Roulette"],["shelf","Tarik dari Rak"]];
+const KSP_ANIM_KEY="baihe-jjwxc-ksp-animation";
+
+function playKspAnimation(style,books,winner,done){
+ if(style==="classic"&&!window.matchMedia("(prefers-reduced-motion: reduce)").matches){
+  randomOpen(books,null,done,winner);return;
+ }
+ const reduce=window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+ let overlay=$("ksp-anim-overlay");
+ if(!overlay){
+  overlay=document.createElement("dialog");
+  overlay.id="ksp-anim-overlay";
+  overlay.className="kc-ov ka-overlay";
+  overlay.setAttribute("aria-label","Mengocok sampul");
+  overlay.addEventListener("cancel",e=>e.preventDefault());
+  document.body.appendChild(overlay);
+ }
+ shuffleBusy=true;
+ const animations=[];
+ let timer=null,finished=false;
+ function cleanup(){
+  clearTimeout(timer);
+  for(const a of animations){try{a.cancel();}catch(e){}}
+  animations.length=0;
+  if(overlay.open)overlay.close();
+  overlay.classList.remove("ka-landed");
+  overlay.innerHTML="";
+  shuffleBusy=false;
+ }
+ function finish(){
+  if(finished)return;
+  finished=true;cleanup();done(winner);
+ }
+ function anim(node,frames,options={}){
+  const a=node.animate(frames,{duration:1300,easing:"cubic-bezier(.16,.65,.25,1)",fill:"both",...options});
+  animations.push(a);return a;
+ }
+ function cover(b,extra=""){
+  const c=colors[hash(String(b[0]))%colors.length][0];
+  const cv=/^https?:\/\//i.test(b[21]||"")?b[21]:"";
+  return '<div class="ka-cover '+extra+'" data-book="'+esc(b[0])+'" style="--c:'+c+'"><span>'+esc(displayTitle(b))+'</span>'+(cv?'<img src="'+esc(cv)+'" data-cover-id="'+esc(b[0])+'" alt="" decoding="async" referrerpolicy="no-referrer">':'')+'</div>';
+ }
+ function spine(b){
+  const c=colors[hash(String(b[0]))%colors.length][0];
+  const cv=/^https?:\/\//i.test(b[21]||"")?b[21]:"";
+  return '<div class="ka-spine" data-book="'+esc(b[0])+'" style="--c:'+c+'">'+(cv?'<img src="'+esc(cv)+'" data-cover-id="'+esc(b[0])+'" alt="" decoding="async" referrerpolicy="no-referrer">':'')+'<span>'+esc(displayTitle(b))+'</span></div>';
+ }
+ const poolSample=[];
+ const sampleSize=Math.min(books.length,14);
+ const used=new Set([String(winner[0])]);
+ while(poolSample.length<sampleSize-1){
+  const x=books[Math.floor(Math.random()*books.length)];
+  if(!used.has(String(x[0]))){used.add(String(x[0]));poolSample.push(x);}
+ }
+ if(poolSample.length===0)poolSample.push(winner);
+ const other=i=>poolSample[i%poolSample.length];
+ // Shuffle fallback: with only two books, the sole sample is the other book.
+ const labels={classic:"🎲 Mengocok sampul…",slot:"Rol Slot",cards:"Kartu 3D",roulette:"Pita Roulette",shelf:"Tarik dari Rak"};
+ try{
+  overlay.dataset.animation=style;
+  overlay.classList.remove("ka-landed");
+  overlay.innerHTML='<div class="ka-box '+(style==="roulette"||style==="shelf"?'ka-wide':'')+'"><div class="ka-label" role="status">'+esc(labels[style]||labels.classic)+'</div><div class="ka-stage"></div><div class="ka-caption"></div></div>';
+  const stage=overlay.querySelector(".ka-stage");
+  const label=overlay.querySelector(".ka-label");
+  const caption=overlay.querySelector(".ka-caption");
+  caption.textContent=displayTitle(winner);
+
+  if(reduce){
+   stage.innerHTML='<div class="ka-static">'+cover(winner,"ka-winner")+'</div>';
+   label.textContent="Pilihan untukmu ✓";
+   overlay.classList.add("ka-landed");
+   overlay.showModal();
+   timer=setTimeout(finish,350);
+   return;
+  }
+
+  if(style==="slot"||style==="roulette"){
+   const horizontal=style==="roulette";
+   const target=horizontal?18:11;
+   const total=target+(horizontal?4:2);
+   let items="";
+   let k=0;
+   for(let i=0;i<total;i++){
+    const b=i===target?winner:other(k++);
+    items+='<div class="ka-reel-item">'+cover(b,i===target?"ka-winner":"")+'</div>';
+   }
+   stage.className="ka-stage "+(horizontal?"ka-roulette":"ka-slot");
+   stage.innerHTML='<div class="ka-window"><div class="ka-track">'+items+'</div></div>'+
+    (horizontal?'<div class="ka-pointer ka-pointer-top" aria-hidden="true"></div><div class="ka-center" aria-hidden="true"></div><div class="ka-pointer ka-pointer-bottom" aria-hidden="true"></div>':'<div class="ka-slot-frame" aria-hidden="true"></div>');
+   overlay.showModal();
+   const win=stage.querySelector(".ka-window"),track=stage.querySelector(".ka-track");
+   const item=track.children[target];
+   const distance=horizontal?item.offsetLeft+item.offsetWidth/2-win.clientWidth/2:item.offsetTop+item.offsetHeight/2-win.clientHeight/2;
+   const first=track.children[0];
+   const start=horizontal?first.offsetLeft+first.offsetWidth/2-win.clientWidth/2:first.offsetTop+first.offsetHeight/2-win.clientHeight/2;
+   const tr=v=>horizontal?'translate3d('+(-v)+'px,0,0)':'translate3d(0,'+(-v)+'px,0)';
+   anim(track,[{transform:tr(start)},{transform:tr(distance)}],{duration:1320,easing:"cubic-bezier(.12,.55,.18,1)"});
+  }else if(style==="cards"){
+   stage.className="ka-stage ka-cards";
+   let html="";
+   for(let i=0;i<4;i++)html+='<div class="ka-card" style="z-index:'+(4-i)+'">'+cover(other(i))+'</div>';
+   html+='<div class="ka-card ka-main-card"><div class="ka-flip"><div class="ka-face ka-front">'+cover(winner,"ka-winner")+'</div><div class="ka-face ka-back">'+cover(other(4))+'</div></div></div>';
+   stage.innerHTML=html;
+   overlay.showModal();
+   const cards=[...stage.querySelectorAll(".ka-card:not(.ka-main-card)")];
+   cards.forEach((c,i)=>{
+    const dir=i%2===0?-1:1;
+    const base=(i-1.5)*5;
+    anim(c,[
+     {transform:'translate(-50%,-50%) translate(0,'+(i*3)+'px) rotate('+base+'deg)',offset:0},
+     {transform:'translate(-50%,-50%) translate('+(dir*78)+'px,-14px) rotate('+(dir*24)+'deg)',offset:.15},
+     {transform:'translate(-50%,-50%) translate('+(-dir*68)+'px,10px) rotate('+(-dir*20)+'deg)',offset:.32},
+     {transform:'translate(-50%,-50%) translate('+(dir*72)+'px,8px) rotate('+(dir*18)+'deg)',offset:.48},
+     {transform:'translate(-50%,-50%) translate('+(-dir*50)+'px,-8px) rotate('+(-dir*14)+'deg)',offset:.62},
+     {transform:'translate(-50%,-50%) translate('+(dir*105)+'px,'+((i<2?-1:1)*24)+'px) rotate('+(dir*28)+'deg) scale(.82)',opacity:.35,offset:.82},
+     {transform:'translate(-50%,-50%) translate('+(dir*112)+'px,'+((i<2?-1:1)*30)+'px) rotate('+(dir*30)+'deg) scale(.78)',opacity:0,offset:1}
+    ],{duration:1250,easing:"ease-in-out"});
+   });
+   const main=stage.querySelector(".ka-main-card"),flip=main.querySelector(".ka-flip");
+   anim(main,[
+    {transform:"translate(-50%,-50%) translateY(8px) rotate(-5deg) scale(.86)",offset:0},
+    {transform:"translate(-50%,-50%) translateX(48px) rotate(14deg) scale(.86)",offset:.2},
+    {transform:"translate(-50%,-50%) translateX(-48px) rotate(-12deg) scale(.86)",offset:.4},
+    {transform:"translate(-50%,-50%) translateY(18px) rotate(0) scale(.9)",offset:.58},
+    {transform:"translate(-50%,-50%) translateY(0) rotate(0) scale(1)",offset:.82},
+    {transform:"translate(-50%,-50%) scale(1)",offset:1}
+   ],{duration:1320,easing:"ease-in-out"});
+   anim(flip,[
+    {transform:"rotateY(180deg)",offset:0},
+    {transform:"rotateY(180deg)",offset:.55},
+    {transform:"rotateY(0deg)",offset:1}
+   ],{duration:1320,easing:"ease-in-out"});
+  }else if(style==="shelf"){
+   stage.className="ka-stage ka-shelf";
+   const n=window.innerWidth<500?7:9;
+   const chosen=Math.floor(n/2)+(books.length>1?(Math.random()<.5?-1:1):0);
+   let row="";
+   for(let i=0;i<n;i++)row+='<div class="ka-shelf-book'+(i===chosen?' ka-chosen-spine':'')+'" style="height:'+(i===chosen?190:180+(hash(String(other(i)[0])+i)%23))+'px">'+spine(i===chosen?winner:other(i))+'</div>';
+   stage.innerHTML='<div class="ka-shelf-row">'+row+'</div><div class="ka-shelf-board"></div>'+
+    '<div class="ka-extract"><div class="ka-flip"><div class="ka-face ka-front">'+cover(winner,"ka-winner")+'</div><div class="ka-face ka-side">'+spine(winner)+'</div></div></div>';
+   overlay.showModal();
+   const rowEl=stage.querySelector(".ka-shelf-row");
+   const selected=stage.querySelector(".ka-chosen-spine");
+   const extract=stage.querySelector(".ka-extract"),flip=extract.querySelector(".ka-flip");
+   const sr=selected.getBoundingClientRect(),er=extract.getBoundingClientRect();
+   const dx=sr.left+sr.width/2-(er.left+er.width/2);
+   const dy=sr.top+sr.height/2-(er.top+er.height/2);
+   anim(selected,[
+    {transform:"translateY(0)",opacity:1,offset:0,easing:"ease-out"},
+    {transform:"translateY(-20px)",opacity:1,offset:.18},
+    {transform:"translateY(-20px)",opacity:0,offset:.181},
+    {transform:"translateY(-20px)",opacity:0,offset:1}
+   ],{duration:1320,easing:"linear"});
+   const start='translate(-50%,-50%) translate(' + dx + 'px,' + (dy-20) + 'px) scale(.92,.82)';
+   anim(extract,[
+    {transform:'translate(-50%,-50%) translate(' + dx + 'px,' + dy + 'px) scale(.92,.82)',opacity:0,offset:0},
+    {transform:start,opacity:0,offset:.179},
+    {transform:start,opacity:1,offset:.18,easing:"ease-in-out"},
+    {transform:"translate(-50%,-50%) translate(0,0) scale(.97)",opacity:1,offset:.60,easing:"ease-out"},
+    {transform:"translate(-50%,-50%) scale(1)",opacity:1,offset:1}
+   ],{duration:1320,easing:"linear"});
+   anim(flip,[
+    {transform:"rotateY(-90deg)",offset:0},
+    {transform:"rotateY(-90deg)",offset:.30,easing:"ease-in-out"},
+    {transform:"rotateY(8deg)",offset:.82,easing:"ease-out"},
+    {transform:"rotateY(0deg)",offset:1}
+   ],{duration:1320,easing:"linear"});
+   anim(rowEl,[{opacity:1},{opacity:1,offset:.3},{opacity:.22,offset:.7},{opacity:.16}],{duration:1320,easing:"ease-out"});
+  }
+  timer=setTimeout(()=>{
+   overlay.classList.add("ka-landed");
+   label.textContent=(labels[style]||labels.classic)+" ✓";
+   timer=setTimeout(finish,150);
+  },1320);
+ }catch(e){
+  finished=true;
+  cleanup();
+  throw e;
+ }
+}
+
 function initFilteredShuffle(){
  const root=$("ksp");
  if(!root||S.mode!=="home")return;
@@ -1116,6 +1298,7 @@ function initFilteredShuffle(){
  const vipOpts=[["","Semua"],["free","Gratis"],["vip","VIP"]];
  const state={status:"",vip:"",tags:new Set(),excluded:[]};
  let openedOnce=false;
+ let shufflePending=false;
  let data=null,loading=null,pool=[],prepared=[],genres=[],tags=[],authors=[],popular=[],picked=null,previous=null,resultSeq=0,lastTagCounts=new Map(),searchOpen=false,excludeTimer=null;
 
  function retainRender(container,html){
@@ -1238,7 +1421,8 @@ function initFilteredShuffle(){
   retainRender(el("excluded"),state.excluded.map((x,i)=>'<button type="button" class="ksp-chip excluded" data-ksp-ex="'+i+'" data-focus="ex-'+i+'" aria-label="Hapus pengecualian '+esc(x)+'">− '+esc(x)+' ×</button>').join(""));
   el("count").textContent=fmt(pool.length)+" novel cocok";
   el("empty").hidden=pool.length>0;
-  el("go").disabled=!pool.length;
+  el("go").disabled=shufflePending||!pool.length;
+  if(el("again"))el("again").disabled=shufflePending||pool.length<2;
   el("reset").disabled=false;
   if(picked&&!pool.some(b=>b[0]===picked[0]))clearResult();
   if(searchOpen)renderTagSearch();
@@ -1287,14 +1471,74 @@ function initFilteredShuffle(){
   const cut=s.slice(0,320),space=cut.lastIndexOf(" ");
   return cut.slice(0,space>220?space:320).replace(/[\s,;:.]+$/,"")+"…";
  }
+ let animationStyle="classic";
+ function syncAnimationStyle(){
+  try{
+   const saved=localStorage.getItem(KSP_ANIM_KEY);
+   if(KSP_ANIMATIONS.some(x=>x[0]===saved))animationStyle=saved;
+  }catch(e){}
+  el("animation").querySelectorAll('input[name="ksp-animation"]').forEach(input=>{
+   input.checked=input.value===animationStyle;
+  });
+ }
+ el("animation").querySelectorAll('input[name="ksp-animation"]').forEach(input=>{
+  const select=()=>{
+   if(!input.checked)return;
+   animationStyle=input.value;
+   try{localStorage.setItem(KSP_ANIM_KEY,animationStyle);}catch(e){}
+  };
+  input.addEventListener("change",select);
+  input.addEventListener("click",select);
+ });
+ syncAnimationStyle();
+ window.addEventListener("load",syncAnimationStyle);
+ window.addEventListener("pageshow",()=>setTimeout(syncAnimationStyle,0));
+ window.addEventListener("storage",e=>{if(e.key===KSP_ANIM_KEY)syncAnimationStyle();});
+
+ function setShufflePending(on){
+  shufflePending=on;
+  el("go").disabled=on||(!!data&&!pool.length);
+  if(el("again"))el("again").disabled=on||pool.length<2;
+  root.setAttribute("aria-busy",String(on));
+ }
  async function shuffle(fromResult=false){
-  if(!data)await ensure();
-  if(!data)return;
+  if(shufflePending||shuffleBusy)return;
+  if(!data){
+   setShufflePending(true);
+   await ensure();
+   setShufflePending(false);
+  }
+  if(!data||shufflePending||shuffleBusy)return;
   // Apply any pending typed exclusion before choosing.
   if(excludeTimer){excludeTimer=null;update();}
   if(!pool.length)return;
-  const b=pickRandom(pool,previous);
+  const candidates=pool.slice();
+  const b=pickRandom(candidates,previous);
   if(!b)return;
+  closeSearch();
+  syncAnimationStyle();
+  setShufflePending(true);
+  const detailURL="data/detail/"+String(b[14]).padStart(4,"0")+".json";
+  get(detailURL).catch(()=>{});
+  return new Promise(resolve=>{
+   try{
+    playKspAnimation(animationStyle,candidates,b,()=>{
+     setShufflePending(false);
+     if(!expanded||!pool.some(x=>x[0]===b[0])){resolve();return;}
+     resolve(reveal(b,fromResult));
+    });
+   }catch(e){
+    const overlay=$("kc-overlay");
+    if(overlay){if(overlay.open)overlay.close();overlay.classList.remove("kc-done");}
+    shuffleBusy=false;
+    setShufflePending(false);
+    console.error(e);
+    notify("Gagal mengocok sampul. Coba lagi.");
+    resolve();
+   }
+  });
+ }
+ async function reveal(b,fromResult=false){
   picked=b;previous=b[0];
   const seq=++resultSeq;
   const cv=/^https?:\/\//i.test(b[21]||"")?b[21]:"";
@@ -1317,6 +1561,10 @@ function initFilteredShuffle(){
    '<a class="ksp-btn" id="ksp-link" href="'+esc(link(b))+'" target="_blank" rel="noopener noreferrer">Buka di JJWXC ↗</a>'+
    '</div></div>';
   el("result").hidden=false;
+  const resultCard=el("result").querySelector(".ksp-book");
+  if(resultCard&&resultCard.animate&&!window.matchMedia("(prefers-reduced-motion: reduce)").matches){
+   resultCard.animate([{opacity:0,transform:"translateY(8px) scale(.985)"},{opacity:1,transform:"none"}],{duration:320,easing:"ease-out"});
+  }
   el("detail").onclick=()=>{A=authors;T=tags;G=genres;openDetail(b[0],false,b);};
   el("again").onclick=()=>shuffle(true);
   const behavior=window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth";
