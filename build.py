@@ -231,6 +231,8 @@ def build_s52(books,aa):
 
 def main():
     recs,extra,new=S.load_all()
+    import page_backfill
+    backfilled=page_backfill.apply(recs,J,S)
     items,live=P.shuku52_items()
     idx=J.build_52_index(items)
     aliases=json.load(open(SITE+"/scripts/aliases.json",encoding="utf-8"))
@@ -571,8 +573,10 @@ def main():
     dump("data/tags.json",tagdata)
     import s52_similarity
     s52_similarity.build(BASE,books,aa,kept,tagdata,shelves,genres,dump)
+    import jjwxc_lookup
+    jjwxc_lookup.build(BASE,recs,books,aa,kept,removed_short,excluded,idx,J,S,dump)
     version=hashlib.sha256((json.dumps([books,tagdata,aa],ensure_ascii=False,separators=(",",":"))+
-        "".join(open(SITE+"/assets/"+f,encoding="utf-8").read() for f in ["app.js","style.css","s52.json","s52_authors.json"] if os.path.exists(SITE+"/assets/"+f))+"".join(open(f,encoding="utf-8").read() for f in sorted(glob.glob(SITE+"/data/compare/*.json")+glob.glob(SITE+"/assets/s52sim/*.json")))).encode()).hexdigest()[:12]
+        "".join(open(SITE+"/assets/"+f,encoding="utf-8").read() for f in ["app.js","style.css","s52.json","s52_authors.json"] if os.path.exists(SITE+"/assets/"+f))+"".join(open(f,encoding="utf-8").read() for f in sorted(glob.glob(SITE+"/data/compare/*.json")+glob.glob(SITE+"/assets/s52sim/*.json")+glob.glob(SITE+"/data/jjlookup/*.json")+glob.glob(SITE+"/data/jjsim/*.json")))).encode()).hexdigest()[:12]
     dump("data/manifest.json",{"n":len(books),"chunks":chunks,"shelves":shelves,"updated":updated,"vip_known":vip_known,"authors":len(authors),"v":version})
 
     pages=[]

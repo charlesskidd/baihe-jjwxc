@@ -225,6 +225,13 @@ def build(base, books, aa, kept, tagdata, shelves, genres, dump):
         if v is None:v=terms[f]=len(terms)
         return v
 
+    for i,b in enumerate(books):
+        d=details.get(str(b[0]),{})
+        queries.append({"own":str(b[0]),"slug":"jj"+str(b[0]),"title":b[2] or b[1],"original":b[1],
+                        "aliases":[b[1]],"author":aa[b[3]][1],"matches":[str(b[0])],
+                        "tags":candidate_tags[i],"genres":list(b[10]),"z":d.get("z") or "","i":d.get("i") or ""})
+        jj[str(b[0])] = dict(jj.get(str(b[0]),{}),title_zh=b[1])
+
     doc_text=[]
     text_df=collections.Counter()
     need_id=any(not bigrams(q["z"]) and q["i"] for q in queries)
@@ -363,6 +370,7 @@ def build(base, books, aa, kept, tagdata, shelves, genres, dump):
             allowed.add(i)
 
     shards=collections.defaultdict(dict)
+    own_shards=[collections.OrderedDict() for _ in range(64)]
     used=set()
     for qi,q in enumerate(queries):
         ids=[int(i) for i in out[qi] if i>=0 and int(i) in allowed]
@@ -375,6 +383,11 @@ def build(base, books, aa, kept, tagdata, shelves, genres, dump):
                 weight=(math.log((N+1)/(gdf[g]+1))+1)*(1 if g in qg else .25)
                 scores[g]+=weight/(1+rank*.08)
         chosen=sorted(scores,key=lambda g:(-scores[g],g))[:5]
+        if q.get("own"):
+            nid=q["own"]
+            own_shards[int(nid)%64][nid]=[str(books[i][0]) for i in ids if str(books[i][0])!=nid]
+            used.add(id_index[nid])
+            continue
         prefix=q["slug"][0].lower()
         if not re.fullmatch(r"[a-z0-9]",prefix):prefix="other"
         shards[prefix][q["slug"]]={
@@ -383,6 +396,7 @@ def build(base, books, aa, kept, tagdata, shelves, genres, dump):
             "g":chosen
         }
 
+    for i,data in enumerate(own_shards):dump(f"data/jjsim/{i:02d}.json",data)
     written=set()
     for prefix,data in shards.items():
         path=f"assets/s52sim/{prefix}.json"

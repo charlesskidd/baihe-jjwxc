@@ -730,8 +730,153 @@ async function authorList(){
   },{once:true});
  }catch(e){notify("Gagal membuka novel. Coba muat ulang halaman.");}
 })();
+
+// JJWXC URL and novel ID search.
+function parseJJ(value){
+ const raw=String(value||"").trim();
+ if(!raw)return null;
+ if(/^\d+$/.test(raw))return raw.replace(/^0+(?=\d)/,"");
+ const m=raw.match(/(?:^|[^\w.-])(?:https?:\/\/)?(?:[\w-]+\.)*jjwxc\.net\/([^\s<>"']*)/i);
+ if(!m)return null;
+ try{
+  const u=new URL("https://www.jjwxc.net/"+m[1].replace(/&amp;/g,"&"));
+  const p=u.pathname.match(/^\/book2?\/(\d+)(?:\/|$)/i);
+  if(p)return p[1].replace(/^0+(?=\d)/,"");
+  const q=u.searchParams.get("novelid")||u.searchParams.get("novelID");
+  if(q&&/^\d+$/.test(q))return q.replace(/^0+(?=\d)/,"");
+ }catch(e){}
+ return null;
+}
+const jjShard=id=>String(Number(id)%64).padStart(2,"0");
+async function jjLookup(id){
+ const first=(await get("data/jjlookup/"+jjShard(id)+".json"))[id];
+ if(first&&first.alias){
+  const target=(await get("data/jjlookup/"+jjShard(first.alias)+".json"))[first.alias];
+  return {id:first.alias,entry:target||first};
+ }
+ return {id,entry:first||null};
+}
+function jjRoute(id,context){
+ const page=context==="authors"?"penulis.html":context==="all"||context==="shelf"?"semua.html":"genre.html";
+ return R+page+"?jj="+encodeURIComponent(id);
+}
+let jjNav=0;
+async function jjGo(value){
+ const id=parseJJ(value);
+ if(!id)return false;
+ const token=++jjNav;
+ if(S.mode==="authors"){
+  try{
+   const found=await jjLookup(id);
+   if(token!==jjNav)return true;
+   if(found.entry&&found.entry.ok){
+    location.href=R+"penulis.html?a="+encodeURIComponent(found.entry.a);
+    return true;
+   }
+  }catch(e){}
+ }
+ location.href=jjRoute(id,S.mode);
+ return true;
+}
+{
+ const searchable=el=>el&&el.matches&&el.matches("#header-q,#q,#aq,#shelf-search");
+ const context=(el)=>el.id==="header-q"?S.mode:el.id==="aq"?"authors":el.id==="shelf-search"?"genres":S.mode;
+ function dispatchJJ(el){
+  const id=parseJJ(el.value);
+  if(!id)return false;
+  // All supported search inputs are on their corresponding pages, except the header.
+  return jjGo(el.value);
+ }
+ document.addEventListener("submit",e=>{
+  const el=e.target.querySelector&&e.target.querySelector("#header-q");
+  if(el&&parseJJ(el.value)){
+   e.preventDefault();e.stopImmediatePropagation();dispatchJJ(el);
+  }
+ },true);
+ document.addEventListener("keydown",e=>{
+  if(e.key==="Enter"&&searchable(e.target)&&parseJJ(e.target.value)){
+   e.preventDefault();e.stopImmediatePropagation();dispatchJJ(e.target);
+  }
+ },true);
+ document.addEventListener("input",e=>{
+  const el=e.target;
+  if(!searchable(el)||el.id==="header-q"||!parseJJ(el.value))return;
+  e.stopImmediatePropagation();
+  const value=el.value.trim();
+  if(!/^\d+$/.test(value)||e.inputType==="insertFromPaste"||e.inputType==="insertFromDrop"||!e.inputType){
+   clearTimeout(el._jjTimer);
+   el._jjTimer=setTimeout(()=>{if(el.value.trim()===value)dispatchJJ(el);},250);
+  }
+ },true);
+ document.addEventListener("paste",e=>{
+  const el=e.target;
+  if(!searchable(el))return;
+  const pasted=(e.clipboardData||window.clipboardData)?.getData("text")||"";
+  if(parseJJ(pasted)){
+   e.preventDefault();e.stopImmediatePropagation();
+   el.value=pasted.trim();
+   el.dispatchEvent(new Event("input",{bubbles:true}));
+   if(el.id==="header-q")dispatchJJ(el);
+  }
+ },true);
+}
+
+async function jjShow(id){
+ const main=document.querySelector("main");
+ for(const el of [...main.children])el.hidden=true;
+ const panel=document.createElement("section");
+ panel.id="jj-result";panel.className="genre-similar";panel.setAttribute("aria-live","polite");
+ main.prepend(panel);
+ const reset=S.mode==="authors"?"penulis.html":S.mode==="genres"?"genre.html":"semua.html";
+ const back='<p><a href="'+R+reset+'">← Kembali ke '+(S.mode==="authors"?"Penulis Favorit":S.mode==="genres"?"Rak Genre":"Semua Novel")+'</a></p>';
+ panel.innerHTML=back+'<p class="small">Mencari novel JJWXC…</p>';
+ try{
+  const found=await jjLookup(id),entry=found.entry;
+  if(!entry||!entry.ok){
+   const message=entry&&entry.missing?entry.missing:"Novel JJWXC dengan ID "+id+" tidak ditemukan dalam data kami.";
+   let extra="";
+   if(entry&&entry.url&&/^https?:\/\//i.test(entry.url))extra='<p><a class="readlink" href="'+esc(entry.url)+'" target="_blank" rel="noopener noreferrer">Buka di 52shuku ↗</a></p>';
+   panel.innerHTML=back+'<p class="empty">'+esc(message)+'</p>'+extra+
+    '<p><a class="readlink" target="_blank" rel="noopener noreferrer" href="https://m.jjwxc.net/book2/'+encodeURIComponent(id)+'/1">Buka di JJWXC ↗</a></p>';
+  }else if(S.mode==="authors"){
+   location.replace(R+"penulis.html?a="+encodeURIComponent(entry.a));return;
+  }else{
+   const [manifest,tags]=await Promise.all([get("data/manifest.json"),get("data/tags.json")]);
+   M=manifest;T=tags;G=manifest.shelves;
+   const chunk=await get(manifest.chunks[entry.c]);
+   const book=chunk.find(b=>String(b[0])===found.id);
+   if(!book||pageCount(book)<50)throw new Error("Novel tidak ditemukan");
+   A=await get("data/authors.json");
+   let similar=[];
+   if(S.mode==="genres"){
+    const ids=(await get("data/jjsim/"+jjShard(found.id)+".json"))[found.id]||[];
+    const buckets=[...new Set(ids.map(x=>Number(x)%32))];
+    const loaded=await Promise.all(buckets.map(b=>get("data/simcards/"+String(b).padStart(3,"0")+".json")));
+    const cards=new Map();
+    for(const sh of loaded)for(const [k,b] of Object.entries(sh.b))cards.set(k,b);
+    similar=ids.map(x=>cards.get(String(x))).filter(b=>b&&pageCount(b)>=50&&String(b[0])!==found.id);
+   }
+   visible=new Map();
+   const heading=S.mode==="genres"?"Novel yang dicari":"Hasil pencarian JJWXC";
+   panel.innerHTML=back+'<h1>'+heading+'</h1><div class="grid jj-source">'+card(book)+'</div>'+
+    '<p><a href="'+esc(authorURL(book[3]))+'">Lihat karya penulis</a>'+
+    (S.mode==="genres"?"":' · <a href="'+R+'genre.html?jj='+encodeURIComponent(found.id)+'">Lihat novel serupa</a>')+'</p>'+
+    (S.mode==="genres"?'<h2>Novel serupa</h2><div class="grid jj-similar">'+similar.map((b,i)=>card(b,i+1)).join("")+'</div>':"");
+  }
+ }catch(e){
+  panel.innerHTML=back+'<p class="empty">Gagal memuat novel JJWXC. Muat ulang halaman untuk mencoba lagi.</p>';
+  console.error(e);
+ }
+ document.body.dataset.ready="1";
+}
+const jjInitial=(()=>{
+ const p=new URLSearchParams(location.search);
+ return parseJJ(p.get("jj")||"")||parseJJ(p.get("q")||"");
+})();
+
 (async()=>{
  try{
+  if(jjInitial){await jjShow(jjInitial);return;}
   if(S.mode==="home"){
    A=S.authors;T=S.tags;G=S.shelves;
    $("grid").innerHTML=S.books.map((b,i)=>card(b,i+1)).join("");
