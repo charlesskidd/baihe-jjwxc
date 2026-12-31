@@ -504,3 +504,6 @@ dialog.ka-overlay{padding:12px}
 .dm-actions .dm-kembaran{background:#f0fdfa;color:#0f766e;border-color:#0f766e}
 .dm-actions .dm-kembaran:hover{background:#ccfbf1}
 .dm-actions .dm-kembaran:focus-visible{outline:2px solid #0f766e;outline-offset:2px}
+
+#dlg .byline .dm-atlas{display:inline-block;margin:3px 0 0 0;color:var(--accent,#0f766e);font-weight:700;text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+#dlg .byline .dm-atlas:focus-visible{outline:2px solid var(--accent,#0f766e);outline-offset:2px}

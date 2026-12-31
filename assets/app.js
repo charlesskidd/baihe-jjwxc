@@ -221,6 +221,21 @@ if(headerInput){
  clear.onclick=()=>{headerInput.value="";refresh();headerInput.focus();};
  refresh();
 }
+function atlasAuthorQuery(raw) {
+    var s = String(raw == null ? "" : raw).replace(/\s+/g, " ").trim();
+    if (!s || /^(tidak tercatat|penulis tidak tercatat|penulis tidak diketahui|anonim|unknown|-|—)$/i.test(s)) return "";
+    var m = s.match(/[（(]([^()（）]*[\u3400-\u9fff][^()（）]*)[)）]/);
+    if (m) return m[1].replace(/\s+/g, "");
+    var dup = s.match(/^(.*?)\s*[（(]([^()（）]+)[)）]\s*$/);
+    if (dup && dup[1].toLowerCase() === dup[2].toLowerCase()) return dup[1].trim();
+    return s;
+  }
+function atlasAuthorLink(b,author){
+ const a=A[b[3]];
+ const q=atlasAuthorQuery(a&&a[1]?a[1]:author);
+ if(!q)return "";
+ return ' <a class="dm-atlas" href="https://charlesskidd.github.io/baihe-gacha/penulis.html?q='+encodeURIComponent(q)+'&amp;exact=1" target="_blank" rel="noopener noreferrer">Atlas Penulis ↗</a>';
+}
 async function openDetail(id,isRandom=false,record=null){
  const b=record||visible.get(id)||(randomContext&&randomContext.books.find(x=>String(x[0])===String(id)));if(!b)return;
  const randomN=isRandom&&randomContext?randomContext.books.length:0;
@@ -242,7 +257,7 @@ async function openDetail(id,isRandom=false,record=null){
  body.innerHTML='<div class="dm-scroll">'+
  '<div class="dm-head"><div class="dm-cover" style="background:'+c+'"><span>'+esc(displayTitle(b).slice(0,2))+'</span>'+(cv?'<img src="'+esc(cv)+'" data-cover-id="'+esc(b[0])+'" alt="" referrerpolicy="no-referrer">':'')+'</div>'+
  '<div class="dm-heading"><h2 id="dlg-title">'+esc(displayTitle(b))+'</h2><p class="dm-original"><span lang="zh">'+esc(b[1])+'</span>'+(d.p&&d.p!==b[1]?' · '+esc(d.p):'')+'</p>'+
- '<p class="byline">Penulis: <a href="'+esc(authorURL(b[3]))+'">'+esc(author)+'</a></p></div></div>'+
+ '<p class="byline">Penulis: <a href="'+esc(authorURL(b[3]))+'">'+esc(author)+'</a>'+atlasAuthorLink(b,author)+'</p></div></div>'+
  '<div class="dm-chips">'+[b[6],mainTag].filter(Boolean).map(x=>'<span>'+esc(x)+'</span>').join("")+'</div>'+
  '<p class="dm-metric">'+fmt(pageCount(b))+' halaman <span>· ❤ '+fmt(b[8])+' suka</span></p>'+
  '<div class="tags detail-tags dm-tags">'+b[7].map(t=>'<a href="'+R+'semua.html?tag='+encodeURIComponent(T[t][0])+'">#'+esc(tagText(t))+'</a>').join("")+'</div>'+
