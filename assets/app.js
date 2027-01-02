@@ -19,6 +19,7 @@ async function loadFiles(files){
  return out.flat();
 }
 let A=[],T=[],G=[],M=null;
+function shuffleFallback(list){for(let i=list.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[list[i],list[j]]=[list[j],list[i]];}return list;}
 const colors=[["#234f49","#dce8d6"],["#713e52","#f2dce0"],["#3e4c72","#e0e3f0"],["#855536","#f5e4ca"],["#5a456f","#e9dff0"],["#3d5c6b","#dce9ed"]];
 function hash(s){let h=0;for(const c of String(s))h=(h*31+c.charCodeAt(0))>>>0;return h;}
 const link=b=>"https://m.jjwxc.net/book2/"+encodeURIComponent(b[0])+"/1";
@@ -972,8 +973,7 @@ const jjInitial=(()=>{
   if(S.mode==="home"){
    initFilteredShuffle();
    A=S.authors;T=S.tags;G=S.shelves;
-   $("grid").innerHTML=S.books.map((b,i)=>card(b,i+1)).join("");
-   document.body.dataset.ready="1";
+   $("grid").innerHTML='<p class="empty" role="status">Memuat novel…</p>';
    $("home-shuffle").onclick=async()=>{
     const btn=$("home-shuffle");btn.disabled=true;btn.textContent="Memuat koleksi…";
     try{
@@ -985,6 +985,43 @@ const jjInitial=(()=>{
     }catch(e){notify("Gagal memuat koleksi. Coba lagi.");}
     finally{btn.disabled=false;btn.textContent="🎲 Kocok Sampul";}
    };
+   let selected=S.books;
+   try{
+    const counts=S.homeCounts||[];
+    if(!counts.length)throw new Error("Koleksi beranda kosong");
+    const count=S.books.length;
+    // Load a few shards to keep mobile data usage low, choosing shards by catalog size.
+    const groups=[];
+    const shardsLeft=counts.map((n,i)=>i).filter(i=>counts[i]>0);
+    while(groups.length<Math.min(3,shardsLeft.length)){
+     const weight=shardsLeft.reduce((a,i)=>a+counts[i],0);
+     let draw=Math.random()*weight,j=0;
+     while(j<shardsLeft.length-1&&draw>=counts[shardsLeft[j]]){draw-=counts[shardsLeft[j]];j++;}
+     groups.push(shardsLeft.splice(j,1)[0]);
+    }
+    const loaded=await Promise.all(groups.map(i=>get("data/home/"+String(i).padStart(3,"0")+".json")));
+    const shuffle=list=>{
+     for(let i=list.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[list[i],list[j]]=[list[j],list[i]];}
+     return list;
+    };
+    const parts=loaded.map(d=>shuffle(d.books.filter(b=>pageCount(b)>=50)));
+    selected=[];
+    for(let j=0;selected.length<count&&parts.some(part=>part.length>j);j++){
+     for(const part of parts)if(j<part.length&&selected.length<count)selected.push(part[j]);
+    }
+    shuffle(selected);
+    for(const d of loaded){
+     for(const [k,v] of Object.entries(d.authors))A[k]=v;
+     for(const [k,v] of Object.entries(d.tags))T[k]=v;
+    }
+    if(selected.length<count)throw new Error("Koleksi beranda tidak lengkap");
+   }catch(e){
+    selected=shuffleFallback(S.books.filter(b=>pageCount(b)>=50));
+    for(const [k,v] of Object.entries(S.authors))A[k]=v;
+    for(const [k,v] of Object.entries(S.tags))T[k]=v;
+   }
+   $("grid").innerHTML=selected.map((b,i)=>card(b,i+1)).join("");
+   document.body.dataset.ready="1";
    return;
   }
   if(S.mode==="genres"){

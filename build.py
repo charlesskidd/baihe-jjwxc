@@ -787,10 +787,10 @@ def main():
 
     home=f"""<section class="hero"><div class="hero-copy"><p class="kicker">KOLEKSI CERITA · GL / 百合</p>
 <h1>Temukan Cerita GL<br><span class="hero-accent">Favoritmu Berikutnya</span></h1>
-<p class="lead">Novel GL dari JJWXC, tersusun dari yang paling banyak difavoritkan. Jelajahi dunia, genre, dan penulis favoritmu.</p>
+<p class="lead">Novel GL dari JJWXC, dengan pilihan acak yang berganti setiap halaman dibuka. Jelajahi dunia, genre, dan penulis favoritmu.</p>
 <div class="cta"><a class="btn primary" href="semua.html">Jelajahi semua novel →</a><a class="btn" href="penulis.html">Lihat penulis favorit</a></div></div>
 <div class="hero-side"><div><b>{F(len(books))}</b><span>novel di rak</span></div><div><b>{len(shelves)}</b><span>rak genre</span></div><div><b>{F(sum(1 for a in authors if a["n"]>0))}</b><span>penulis</span></div></div></section>
-<section class="section"><div class="sectionhead"><div><p class="kicker">PALING BANYAK DIFAVORITKAN</p><h2>Novel Terpopuler</h2></div><a href="semua.html">Lihat semua →</a></div><div class="shuffle-row"><button type="button" class="btn" id="home-shuffle">🎲 Kocok Sampul</button><span class="small">Pilih 1 buku acak dari koleksi lengkap</span></div><div id="grid" class="grid"></div></section>
+<section class="section"><div class="sectionhead"><div><p class="kicker">PILIHAN DARI SELURUH KOLEKSI</p><h2>Novel Pilihan Acak</h2></div><a href="semua.html">Lihat semua →</a></div><div class="shuffle-row"><button type="button" class="btn" id="home-shuffle">🎲 Kocok Sampul</button><span class="small">Pilih 1 buku acak dari koleksi lengkap</span></div><div id="grid" class="grid"></div></section>
 <section class="section"><div class="sectionhead"><div><p class="kicker">PILIH SUASANA</p><h2>Rak Genre</h2></div><a href="genre.html">Semua genre →</a></div>{genre_grid(8)}</section>
 <section class="section"><div class="sectionhead"><div><p class="kicker">BERDASARKAN TOTAL FAVORIT</p><h2>Penulis Favorit</h2></div><a href="penulis.html">Peringkat penulis →</a></div><div class="authorpreview">"""
     home_authors=[aa[ai] for ai in ranked[:8]]
@@ -807,7 +807,9 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
     ksp_genres="".join(f'<option value="{i}">{E(s["name"])} ({F(s["n"])})</option>' for i,s in enumerate(shelves))
     home+=KSP_HTML.replace("{PAGES}",thickness_options(books)).replace("{TOTAL}",F(len(books))).replace("{GENRES}",ksp_genres).replace("10.170 novel tersedia",F(len(books))+" novel tersedia")
     top=books[:12]
-    page("index.html","Rak JJWXC GL",home,"home","home",books=top,
+    from home_data import generate_home
+    home_counts=generate_home(SITE,dump)
+    page("index.html","Rak JJWXC GL",home,"home","home",books=top,homeCounts=home_counts,
          authors={str(b[3]):aa[b[3]] for b in top},
          tags={str(t):tagdata[t] for b in top for t in b[7]},shelves=[{k:v for k,v in s.items() if k!="files"} for s in shelves])
 
