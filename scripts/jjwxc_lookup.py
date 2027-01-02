@@ -71,7 +71,7 @@ def build(base, recs, books, aa, kept, removed_short, excluded, idx, J, S, dump)
             for j, w, current in author.get("both", []):
                 nid = str(j.get("id") or "")
                 if not nid.isdigit(): continue
-                url = w[1] if re.match(r"^https?://", w[1], re.I) else "https://www.52shuku.net/gl/" + w[1]
+                url = w[1] if re.match(r"^https?://", w[1], re.I) else "https://www.52shuku.net/gl/" + (w[1][:-5] + "_2.html" if str(w[1]).endswith(".html") else w[1])
                 add(nid, {"missing": "Novel ini sudah ada di 52shuku dan tidak ditampilkan dalam koleksi JJWXC kami.", "url": url})
 
     for path in [base + "/benzenbu-baihe-book/source/jjwxc_gl_special_shelf.json.gz", base + "/jjwxc_gl/details.jsonl"]:

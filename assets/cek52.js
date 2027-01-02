@@ -240,7 +240,7 @@ async function search(query, authorOpt) {
     const matchedTokens = tokens.filter(t => synFold.includes(t)).slice(0, 12);
     cards.push({
       i, score: scores[i], title: b[0], zh: b[1], author: b[2],
-      url: /^https?:/i.test(b[3]) ? b[3] : "https://www.52shuku.net/gl/" + b[3],
+      url: /^https?:/i.test(b[3]) ? b[3] : "https://www.52shuku.net/gl/" + String(b[3]).replace(/\.html$/, "_2.html"),
       pages: b[4], syn, names: nameHits[i], authorSame: !!authorHits[i],
       tokens: matchedTokens
     });

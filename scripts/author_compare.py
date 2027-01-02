@@ -209,7 +209,7 @@ def build(base, books, aa, dump, J, removed_short=(), comparison_records=()):
             return None
 
         def url(w):
-            return w[1] if re.match(r"^https?://", w[1], re.I) else "https://www.52shuku.net/gl/" + w[1]
+            return w[1] if re.match(r"^https?://", w[1], re.I) else "https://www.52shuku.net/gl/" + re.sub(r"\.html$", "_2.html", w[1])
 
         # Explicit confirmed pairs take precedence over automatic title matching.
         for nid, c in comparison_by_author[ai].items():

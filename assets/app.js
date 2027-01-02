@@ -22,7 +22,7 @@ let A=[],T=[],G=[],M=null;
 function shuffleFallback(list){for(let i=list.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[list[i],list[j]]=[list[j],list[i]];}return list;}
 const colors=[["#234f49","#dce8d6"],["#713e52","#f2dce0"],["#3e4c72","#e0e3f0"],["#855536","#f5e4ca"],["#5a456f","#e9dff0"],["#3d5c6b","#dce9ed"]];
 function hash(s){let h=0;for(const c of String(s))h=(h*31+c.charCodeAt(0))>>>0;return h;}
-const link=b=>"https://m.jjwxc.net/book2/"+encodeURIComponent(b[0])+"/1";
+const link=b=>"https://m.jjwxc.net/book2/"+encodeURIComponent(b[0]);
 const authorURL=a=>R+"penulis.html?a="+encodeURIComponent(A[a][0]);
 const words=n=>n>=1000000?(n/1000000).toLocaleString("id-ID",{maximumFractionDigits:1})+" juta":n>=1000?Math.round(n/1000).toLocaleString("id-ID")+" ribu":fmt(n);
 function vip(b){return b[11]===1?"vip":b[11]===0?"free":"unknown";}
@@ -46,14 +46,14 @@ function twoURL(u){
  try{const x=new URL(u,location.href);
  if(/(^|\.)jjwxc\.net$/i.test(x.hostname)){
   const m=x.pathname.match(/\/book2\/(\d+)/);const id=m?m[1]:x.searchParams.get("novelid");
-  if(id)return "https://m.jjwxc.net/book2/"+id+"/1";
+  if(id)return "https://m.jjwxc.net/book2/"+id;
  }
  }catch(_){}
  return u;
 }
 function two(u,cls=""){
  u=twoURL(u);
- return '<div class="two-actions '+cls+'"><a class="two-btn" href="'+esc(u)+'" target="_blank" rel="noopener noreferrer">Baca</a><button type="button" class="two-btn" data-two-copy="'+esc(u)+'">Salin Tautan</button></div>';
+ return '<div class="two-actions '+cls+'"><a class="two-btn" href="'+esc(u)+'" target="_blank" rel="noopener noreferrer">'+(String(u).indexOf("52shuku.net")>=0?"Baca di 52shuku":"Baca di JJWXC")+'</a><button type="button" class="two-btn" data-two-copy="'+esc(u)+'">Salin Tautan</button></div>';
 }
 window.twoItemActions=two;
 document.addEventListener("click",async e=>{
@@ -143,7 +143,7 @@ async function showCompare(){
    '<a class="byline" href="'+R+'penulis.html?a='+encodeURIComponent(c.ak)+'">'+esc(c.a)+'</a>'+
    '<dl>'+stats.map(([k,v])=>'<div><dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd></div>').join("")+'</dl>'+
    '<h4>Tag</h4><p class="small">'+(c.tags||[]).map(esc).join(" · ")+'</p>'+
-   '<a class="btn primary" href="'+link(b)+'" target="_blank" rel="noopener noreferrer">Baca di JJWXC ↗</a>'+
+   '<a class="btn primary" href="'+link(b)+'" target="_blank" rel="noopener noreferrer">Baca di JJWXC</a>'+
    '<h4>Sinopsis</h4><div class="syn compare-syn" id="compare-syn-'+i+'">Memuat…</div></section>';
  }).join("")+'</div>';
  if(!cmpDialog.open)cmpDialog.showModal();
@@ -350,7 +350,7 @@ async function catalog(books){
     extra:'<button type="button" class="cmpbtn '+(chosen?"on":"")+'" data-cmp="'+esc(b[0])+'" aria-pressed="'+chosen+'" aria-label="Bandingkan '+esc(displayTitle(b))+'">'+(chosen?"✓ Dipilih":"⇄ Banding")+'</button>'},true);
   }
   function right(w){
-   const url=/^https?:\/\//i.test(w[1])?w[1]:"https://www.52shuku.net/gl/"+w[1];
+   const url=/^https?:\/\//i.test(w[1])?w[1]:"https://www.52shuku.net/gl/"+String(w[1]).replace(/\.html$/,"_2.html");
    const title=w[2]&&!/[\u3400-\u9fff]/.test(w[2])?w[2]:"Judul 52shuku";
    return '<div class="cmp-side cmp-52"><span class="cmp-source">52shuku</span><div class="cmp-52-body s52-work"><h3>'+esc(title)+'</h3><p lang="zh">'+esc(w[0])+
     '</p>'+two(url)+'</div></div>';
@@ -693,7 +693,7 @@ function s52Works(data,a){
 function s52Cards(works){
  if(!works.length)return '<p class="empty">Belum ada karya penulis ini dalam daftar GL 52shuku kami.</p>';
  return '<div class="s52-work-grid">'+works.map(w=>{
-  const url=/^https?:\/\//i.test(w[1])?w[1]:"https://www.52shuku.net/gl/"+w[1];
+  const url=/^https?:\/\//i.test(w[1])?w[1]:"https://www.52shuku.net/gl/"+String(w[1]).replace(/\.html$/,"_2.html");
   const title=w[2]&&!/[\u3400-\u9fff]/.test(w[2])?w[2]:(!/[\u3400-\u9fff]/.test(w[0])?w[0]:"Judul sedang diterjemahkan");
   return '<article class="s52-work"><span class="s52-badge">52shuku</span><h3>'+esc(title)+'</h3><p lang="zh">'+esc(w[0])+'</p>'+two(url)+'</article>';
  }).join("")+'</div>';

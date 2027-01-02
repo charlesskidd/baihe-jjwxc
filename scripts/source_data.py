@@ -83,7 +83,7 @@ def load_all():
         era_guess = {"Modern": "近代现代", "Kuno": "古色古香"}.get(gtxt, "")
         recs[nid] = {
             "novel_id": nid, "title_zh": zh, "title_id": b.get("t", ""), "author": m.group(1) if m else a,
-            "author_id": "", "author_url": "", "url": "https://www.jjwxc.net/onebook.php?novelid=" + nid,
+            "author_id": "", "author_url": "", "url": "https://m.jjwxc.net/book2/" + nid,
             "era": era_guess, "era_id": {"近代现代": "Modern", "古色古香": "Kuno"}.get(era_guess, gtxt or "Tidak ditentukan"),
             "category": "", "category_id": "", "origin": "", "origin_id": "", "viewpoint": "", "viewpoint_id": "",
             "type_zh": "", "status": b.get("s", ""), "status_zh": "", "word_count": wc, "chapter_count": 0,
@@ -153,7 +153,7 @@ def card(r, d):
     return {
         "i": str(r["novel_id"]), "z": r.get("title_zh", ""), "t": r.get("title_id", ""),
         "a": r.get("author", ""), "aid": str(r.get("author_id") or ""),
-        "u": "https://www.jjwxc.net/onebook.php?novelid=" + str(r["novel_id"]),
+        "u": "https://m.jjwxc.net/book2/" + str(r["novel_id"]),
         "w": int(r.get("word_count") or 0), "c": int(r.get("chapter_count") or 0),
         "p": int(r.get("page_estimate") or 0),
         "s": r.get("status", ""), "e": r.get("era_id") or ERA_ID.get(r.get("era", ""), "Tidak ditentukan"),
