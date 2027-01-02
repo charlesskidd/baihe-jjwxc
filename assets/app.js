@@ -36,6 +36,43 @@ function tagLabel(i){const t=T[i];return t?(t[1]||(/[\u3400-\u9fff]/.test(t[0])?
 let visible=new Map();
 function displayTitle(b){return b[2]&&!/[\u3400-\u9fff]/.test(b[2])?b[2]:"Judul sedang diterjemahkan";}
 function pageCount(b){return b[22]!=null?Number(b[22])||0:(b[4]?Math.max(1,Math.round(b[4]/3000)):0);}
+
+const twoStyle=document.createElement("style");
+twoStyle.textContent=".two-actions.dm-actions{margin:0}.two-actions.buku-aksi{margin-top:6px}.two-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px;width:100%}.two-actions>.two-btn{display:flex;align-items:center;justify-content:center;box-sizing:border-box;min-width:0;min-height:40px;padding:7px 4px;border:1px solid #cfe2dd;border-radius:10px;background:#fff;color:#0f766e;font:inherit;font-size:14px;font-weight:700;line-height:1.3;text-align:center;text-decoration:none;cursor:pointer;white-space:nowrap}.two-actions>a.two-btn{background:#0f766e;border-color:#0f766e;color:#fff}.buku-aksi.two-actions>.two-btn{min-height:36px;font-size:12px;padding:5px 2px}@media(max-width:360px){.buku-aksi.two-actions>.two-btn{font-size:11px}}html[data-theme=dark] .two-actions>button.two-btn{background:#202b29;color:#e5f3ef;border-color:#49615b}.two-hint{display:block;margin-top:6px;font-size:13px;opacity:.72}";
+document.head.appendChild(twoStyle);
+function twoURL(u){
+ u=String(u||"");
+ try{const x=new URL(u,location.href);
+ if(/(^|\.)jjwxc\.net$/i.test(x.hostname)){
+  const m=x.pathname.match(/\/book2\/(\d+)/);const id=m?m[1]:x.searchParams.get("novelid");
+  if(id)return "https://m.jjwxc.net/book2/"+id+"/1";
+ }
+ }catch(_){}
+ return u;
+}
+function two(u,cls=""){
+ u=twoURL(u);
+ return '<div class="two-actions '+cls+'"><a class="two-btn" href="'+esc(u)+'" target="_blank" rel="noopener noreferrer">Baca</a><button type="button" class="two-btn" data-two-copy="'+esc(u)+'">Salin Tautan</button></div>';
+}
+window.twoItemActions=two;
+document.addEventListener("click",async e=>{
+ const btn=e.target.closest("[data-two-copy]");if(!btn)return;
+ e.preventDefault();e.stopPropagation();
+ const url=btn.getAttribute("data-two-copy");let ok=false;
+ try{await navigator.clipboard.writeText(url);ok=true;}
+ catch(_){
+  const area=document.createElement("textarea");area.value=url;area.style.cssText="position:fixed;opacity:0;top:0;left:0";
+  (btn.closest("dialog[open]")||document.body).appendChild(area);area.select();
+  try{ok=document.execCommand("copy");}catch(__){}area.remove();
+ }
+ const t=$("dlg")&&$("dlg").open?$("dlg"):document.body;
+ let toast=$("two-toast");
+ if(!toast){toast=document.createElement("div");toast.id="two-toast";toast.setAttribute("role","status");toast.setAttribute("aria-live","polite");}
+ toast.style.cssText="position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:10000;background:#173f39;color:white;padding:9px 16px;border-radius:999px;font-size:14px;white-space:nowrap;pointer-events:none";
+ t.appendChild(toast);toast.textContent=ok?"Tautan disalin":"Gagal menyalin tautan";toast.hidden=false;
+ clearTimeout(toast._timer);toast._timer=setTimeout(()=>toast.hidden=true,2200);
+});
+
 function card(b,rank){
  visible.set(b[0],b);
  const a=A[b[3]],title=displayTitle(b);
@@ -48,8 +85,7 @@ function card(b,rank){
  '<span class="kartu-zh" lang="zh">'+esc(b[1])+'</span>'+
  '<span class="kartu-penulis">'+esc(a?a[1]:"Penulis tidak tercatat")+'</span>'+
  '<span class="kartu-meta">'+fmt(pageCount(b))+' hal. · '+esc(b[6]||"")+'</span></span></button>'+
- '<div class="buku-aksi"><button type="button" class="cmpbtn '+(chosen?"on":"")+'" data-cmp="'+esc(b[0])+'" aria-pressed="'+chosen+'" aria-label="Bandingkan '+esc(title)+'">'+(chosen?"✓ Dipilih":"⇄ Banding")+'</button>'+
- '<a class="readlink" href="'+link(b)+'" target="_blank" rel="noopener noreferrer">Baca ↗</a></div></article>';
+ two(link(b),"buku-aksi")+'</article>';
 }
 function coverFailed(img){
  if(!(img instanceof HTMLImageElement))return;
@@ -77,6 +113,7 @@ let toastTimer;
 function notify(msg){const host=$("dlg")&&$("dlg").open?$("dlg"):document.body;if(toast.parentNode!==host)host.appendChild(toast);toast.textContent=msg;toast.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove("show"),3000);}
 function saveCompare(){try{localStorage.setItem("jjwxc-gl-compare",JSON.stringify(CMP));}catch(e){}drawCompare();}
 function drawCompare(){
+ CMP=[];
  document.querySelectorAll("[data-cmp]").forEach(btn=>{
   const on=CMP.some(c=>c.b[0]===btn.dataset.cmp);
   btn.classList.toggle("on",on);btn.setAttribute("aria-pressed",String(on));btn.textContent=btn.classList.contains("dm-compare")?(on?"✓ Dipilih untuk Bandingkan":"⇄ Bandingkan"):(on?"✓ Dipilih":"⇄ Banding");
@@ -221,21 +258,6 @@ if(headerInput){
  clear.onclick=()=>{headerInput.value="";refresh();headerInput.focus();};
  refresh();
 }
-function atlasAuthorQuery(raw) {
-    var s = String(raw == null ? "" : raw).replace(/\s+/g, " ").trim();
-    if (!s || /^(tidak tercatat|penulis tidak tercatat|penulis tidak diketahui|anonim|unknown|-|—)$/i.test(s)) return "";
-    var m = s.match(/[（(]([^()（）]*[\u3400-\u9fff][^()（）]*)[)）]/);
-    if (m) return m[1].replace(/\s+/g, "");
-    var dup = s.match(/^(.*?)\s*[（(]([^()（）]+)[)）]\s*$/);
-    if (dup && dup[1].toLowerCase() === dup[2].toLowerCase()) return dup[1].trim();
-    return s;
-  }
-function atlasAuthorLink(b,author){
- const a=A[b[3]];
- const q=atlasAuthorQuery(a&&a[1]?a[1]:author);
- if(!q)return "";
- return ' <a class="dm-atlas" href="https://charlesskidd.github.io/baihe-gacha/penulis.html?q='+encodeURIComponent(q)+'&amp;exact=1" target="_blank" rel="noopener noreferrer">Atlas Penulis ↗</a>';
-}
 async function openDetail(id,isRandom=false,record=null){
  const b=record||visible.get(id)||(randomContext&&randomContext.books.find(x=>String(x[0])===String(id)));if(!b)return;
  const randomN=isRandom&&randomContext?randomContext.books.length:0;
@@ -257,38 +279,17 @@ async function openDetail(id,isRandom=false,record=null){
  body.innerHTML='<div class="dm-scroll">'+
  '<div class="dm-head"><div class="dm-cover" style="background:'+c+'"><span>'+esc(displayTitle(b).slice(0,2))+'</span>'+(cv?'<img src="'+esc(cv)+'" data-cover-id="'+esc(b[0])+'" alt="" referrerpolicy="no-referrer">':'')+'</div>'+
  '<div class="dm-heading"><h2 id="dlg-title">'+esc(displayTitle(b))+'</h2><p class="dm-original"><span lang="zh">'+esc(b[1])+'</span>'+(d.p&&d.p!==b[1]?' · '+esc(d.p):'')+'</p>'+
- '<p class="byline">Penulis: <a href="'+esc(authorURL(b[3]))+'">'+esc(author)+'</a>'+atlasAuthorLink(b,author)+'</p></div></div>'+
+ '<p class="byline">Penulis: <span>'+esc(author)+'</span>'+'</p></div></div>'+
  '<div class="dm-chips">'+[b[6],mainTag].filter(Boolean).map(x=>'<span>'+esc(x)+'</span>').join("")+'</div>'+
  '<p class="dm-metric">'+fmt(pageCount(b))+' halaman <span>· ❤ '+fmt(b[8])+' suka</span></p>'+
- '<div class="tags detail-tags dm-tags">'+b[7].map(t=>'<a href="'+R+'semua.html?tag='+encodeURIComponent(T[t][0])+'">#'+esc(tagText(t))+'</a>').join("")+'</div>'+
+ '<div class="tags detail-tags dm-tags">'+b[7].map(t=>'<span style="font-size:12px;border-radius:999px;background:#f0f5f4;color:#355b55;padding:4px 9px">#'+esc(tagText(t))+'</span>').join("")+'</div>'+
  '<p class="dm-compact">'+[b[5]?fmt(b[5])+' bab':"",b[15],d.v&&!/[\u3400-\u9fff]/.test(d.v)?d.v:"",vt].filter(Boolean).map(esc).join(" · ")+'</p>'+
  '<h3 class="syn-title">SINOPSIS</h3>'+
  (d.o?'<p class="oneline">'+esc(d.o)+'</p>':'')+
  synopsisHTML(d,b,failed)+
  (d.z?'<details class="translated"><summary>Baca sinopsis asli</summary><div class="syn" lang="zh">'+esc(d.z)+'</div></details>':'')+
- '</div><div class="detail-actions dm-actions">'+
- '<a class="btn primary detail-link" target="_blank" rel="noopener noreferrer" href="'+link(b)+'">Buka Tautan ↗</a>'+
- '<button type="button" class="btn dm-copy" id="copy-book">Salin Tautan</button>'+
- '<button type="button" class="btn cmpbtn dm-compare" data-cmp="'+esc(b[0])+'" aria-pressed="'+selected+'">'+(selected?"✓ Dipilih untuk Bandingkan":"⇄ Bandingkan")+'</button>'+
- '<a class="btn dm-cek52" href="'+R+'cek52.html?jj='+encodeURIComponent(b[0])+'">Cek di 52shuku</a>'+
- '<a class="btn dm-kembaran" target="_blank" rel="noopener noreferrer" href="https://charlesskidd.github.io/baihe-gacha/kembaran.html?id=jj:'+encodeURIComponent(String(b[0]))+'">Cari Kembaran ↗</a>'+
- (randomN?'<button type="button" class="btn kc-again" id="random-again">🎲 Kocok Lagi</button>':'')+
- '</div>';
+ '</div>'+two(link(b),"detail-actions dm-actions");
  body.querySelector(".dm-scroll").scrollTop=0;
- $("copy-book").onclick=async()=>{
-  const url={href:"https://m.jjwxc.net/book2/"+String(b[0])+"/1"};
-  try{
-   if(navigator.clipboard&&window.isSecureContext)await navigator.clipboard.writeText(url.href);
-   else throw new Error("clipboard unavailable");
-   notify("Tautan disalin");
-  }catch(_){
-   const area=document.createElement("textarea");area.value=url.href;area.style.position="fixed";area.style.opacity="0";
-   dlg.appendChild(area);area.select();
-   let ok=false;try{ok=document.execCommand("copy");}catch(__){}
-   area.remove();notify(ok?"Tautan disalin":"Tautan gagal disalin");
-  }
- };
- if(randomN)$("random-again").onclick=()=>{dlg.close();randomOpen(randomContext.books,randomContext.id);};
 }
 document.addEventListener("click",e=>{const el=e.target.closest("[data-open]");if(el)openDetail(el.dataset.open);});
 $("dlg-x").addEventListener("click",()=>$("dlg").close());
@@ -339,8 +340,7 @@ async function catalog(books){
    return '<div class="cmp-side cmp-jj"><span class="cmp-source">JJWXC</span><div class="cmp-book">'+action+
     '<div class="cmp-text"><h3>'+(existing?'<button type="button" data-open="'+esc(b.id)+'">'+esc(heading)+'</button>':esc(heading))+'</h3>'+
     '<p class="cmp-zh" lang="zh">'+esc(b.z)+'</p>'+(meta?'<p class="cmp-meta">'+esc(meta)+'</p>':'')+
-    '<div class="cmp-links"><a class="readlink" href="'+esc(link([b.id]))+'" target="_blank" rel="noopener noreferrer">Buka di JJWXC ↗</a>'+
-    b.extra+'</div>'+(b.in52?'<span class="cmp-in52">✓ Ada di 52shuku</span>':'')+'</div></div></div>';
+    two(link([b.id]),"cmp-links")+(b.in52?'<span class="cmp-in52">✓ Ada di 52shuku</span>':'')+'</div></div></div>';
   }
   function fromCurrent(b,w){
    visible.set(String(b[0]),b);
@@ -352,7 +352,7 @@ async function catalog(books){
    const url=/^https?:\/\//i.test(w[1])?w[1]:"https://www.52shuku.net/gl/"+w[1];
    const title=w[2]&&!/[\u3400-\u9fff]/.test(w[2])?w[2]:"Judul 52shuku";
    return '<div class="cmp-side cmp-52"><span class="cmp-source">52shuku</span><div class="cmp-52-body s52-work"><h3>'+esc(title)+'</h3><p lang="zh">'+esc(w[0])+
-    '</p><a class="readlink" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">Buka di 52shuku ↗</a></div></div>';
+    '</p>'+two(url)+'</div></div>';
   }
   const rows=[];
   for(const [j,w,isCurrent] of data.both){
@@ -694,7 +694,7 @@ function s52Cards(works){
  return '<div class="s52-work-grid">'+works.map(w=>{
   const url=/^https?:\/\//i.test(w[1])?w[1]:"https://www.52shuku.net/gl/"+w[1];
   const title=w[2]&&!/[\u3400-\u9fff]/.test(w[2])?w[2]:(!/[\u3400-\u9fff]/.test(w[0])?w[0]:"Judul sedang diterjemahkan");
-  return '<article class="s52-work"><span class="s52-badge">52shuku</span><h3>'+esc(title)+'</h3><p lang="zh">'+esc(w[0])+'</p><a class="readlink" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">Buka di 52shuku ↗</a></article>';
+  return '<article class="s52-work"><span class="s52-badge">52shuku</span><h3>'+esc(title)+'</h3><p lang="zh">'+esc(w[0])+'</p>'+two(url)+'</article>';
  }).join("")+'</div>';
 }
 
@@ -927,9 +927,9 @@ async function jjShow(id){
   if(!entry||!entry.ok){
    const message=entry&&entry.missing?entry.missing:"Novel JJWXC dengan ID "+id+" tidak ditemukan dalam data kami.";
    let extra="";
-   if(entry&&entry.url&&/^https?:\/\//i.test(entry.url))extra='<p><a class="readlink" href="'+esc(entry.url)+'" target="_blank" rel="noopener noreferrer">Buka di 52shuku ↗</a></p>';
+   if(entry&&entry.url&&/^https?:\/\//i.test(entry.url))extra="";
    panel.innerHTML=back+'<p class="empty">'+esc(message)+'</p>'+extra+
-    '<p><a class="readlink" target="_blank" rel="noopener noreferrer" href="https://m.jjwxc.net/book2/'+encodeURIComponent(id)+'/1">Buka di JJWXC ↗</a></p>';
+    two(link([id]));
   }else if(S.mode==="authors"){
    location.replace(R+"penulis.html?a="+encodeURIComponent(entry.a));return;
   }else{
@@ -1614,31 +1614,46 @@ function initFilteredShuffle(){
    '<p class="ksp-meta">'+fmt(pageCount(b))+' halaman · '+esc(b[6]||"")+(vip(b)==="vip"?' · VIP':vip(b)==="free"?' · Gratis':'')+'</p>'+
    '<div class="ksp-result-tags">'+shownTags.map(t=>'<span>#'+esc(labelTag(t))+'</span>').join("")+(b[7].length>shownTags.length?'<span>+'+(b[7].length-shownTags.length)+'</span>':'')+'</div></div>'+
    '<p class="ksp-synopsis" id="ksp-synopsis">Memuat sinopsis…</p>'+
-   '<div class="ksp-result-actions">'+
-   '<button type="button" class="ksp-btn primary" id="ksp-detail">Lihat Detail Lengkap</button>'+
-   '<button type="button" class="ksp-btn" id="ksp-again" '+(pool.length<2?'disabled title="Hanya satu novel yang cocok"':'')+'>🎲 Kocok Lagi</button>'+
-   '<a class="ksp-btn" id="ksp-link" href="'+esc(link(b))+'" target="_blank" rel="noopener noreferrer">Buka di JJWXC ↗</a>'+
+   two(link(b),"ksp-result-actions")+
    '</div></div>';
   el("result").hidden=false;
   const resultCard=el("result").querySelector(".ksp-book");
   if(resultCard&&resultCard.animate&&!window.matchMedia("(prefers-reduced-motion: reduce)").matches){
    resultCard.animate([{opacity:0,transform:"translateY(8px) scale(.985)"},{opacity:1,transform:"none"}],{duration:320,easing:"ease-out"});
   }
-  el("detail").onclick=()=>{A=authors;T=tags;G=genres;openDetail(b[0],false,b);};
-  el("again").onclick=()=>shuffle(true);
+  const openResult=()=>{A=authors;T=tags;G=genres;openDetail(b[0],false,b);};
+  el("result-title").style.cursor="pointer";
+  el("result-title").onclick=openResult;
+  el("result-title").onkeydown=e=>{if(e.key==="Enter")openResult();};
   const behavior=window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth";
   if(fromResult){
-   if(!el("again").disabled)el("again").focus({preventScroll:true});
+   el("go").focus({preventScroll:true});
   }else{
    el("result").scrollIntoView({behavior,block:"nearest"});
    el("result-title").focus({preventScroll:true});
   }
-  let text="";
+  let text="",d={};
   try{
-   const d=(await get("data/detail/"+String(b[14]).padStart(4,"0")+".json"))[b[0]]||{};
+   d=(await get("data/detail/"+String(b[14]).padStart(4,"0")+".json"))[b[0]]||{};
    text=d.i?excerpt(d.i):d.z?"Sinopsis sedang diterjemahkan":d.m?"Penulis tidak mencantumkan sinopsis di JJWXC.":"Sinopsis belum tersedia.";
-  }catch(e){text="Sinopsis gagal dimuat. Buka detail lengkap untuk mencoba lagi.";}
-  if(seq===resultSeq&&el("synopsis"))el("synopsis").textContent=text;
+  }catch(e){text="Sinopsis gagal dimuat. Ketuk judul untuk membuka detail dan mencoba lagi.";}
+  if(seq===resultSeq&&el("synopsis")){
+   const syn=el("synopsis");
+   syn.textContent=text;
+   if(typeof d!=="undefined"&&d&&d.i&&String(d.i).replace(/\s+/g," ").trim().length>320){
+    let expanded=false;
+    const show=()=>{
+     syn.textContent=expanded?d.i.trim():text;
+     const hint=document.createElement("span");hint.className="two-hint";
+     hint.textContent=expanded?"Ketuk untuk meringkas":"Ketuk untuk baca lengkap";
+     syn.appendChild(hint);syn.style.whiteSpace=expanded?"pre-line":"";
+    };
+    const toggle=()=>{expanded=!expanded;show();};
+    syn.style.cursor="pointer";syn.tabIndex=0;syn.onclick=toggle;
+    syn.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();toggle();}};
+    show();
+   }
+  }
  }
 
  function reset(){

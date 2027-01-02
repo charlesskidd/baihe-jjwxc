@@ -267,7 +267,7 @@ function cardHTML(c) {
     '<p class="cek-zh" lang="zh">' + esc(c.zh) + '</p>' +
     '<p class="cek-meta">Penulis: ' + esc(c.author) + (c.pages ? ' · ' + fmt(c.pages) + ' halaman' : '') + '</p>' +
     (c.syn ? '<p class="cek-syn">' + highlight(c.syn, terms) + '</p>' : '') +
-    '<a class="btn primary" target="_blank" rel="noopener noreferrer" href="' + esc(c.url) + '">Buka di 52shuku ↗</a>' +
+    window.twoItemActions(c.url) +
     '</article>';
 }
 
