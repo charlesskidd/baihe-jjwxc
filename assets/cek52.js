@@ -1,15 +1,68 @@
 (() => {
 "use strict";
+async function fetchJSONRetry(url, options) {
+  const delays = [1000, 3000];
+  let status = 0;
+  for (let attempt = 0; attempt <= delays.length; attempt++) {
+    const controller = new AbortController();
+    let timer;
+    status = 0;
+    try {
+      const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => { controller.abort(); reject(new Error("timeout")); }, 20000);
+      });
+      const load = (async () => {
+        const r = await fetch(url, Object.assign({}, options || {}, { signal: controller.signal }));
+        status = r.status;
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return await r.json();
+      })();
+      return await Promise.race([load, timeout]);
+    } catch (err) {
+      if (status === 404 || attempt === delays.length) break;
+    } finally {
+      clearTimeout(timer);
+    }
+    await new Promise(resolve => setTimeout(resolve, delays[attempt]));
+  }
+  const error = new Error("Gagal memuat. Periksa koneksi.");
+  error.status = status;
+  throw error;
+}
+function showLoadError(el, retry) {
+  if (!el) return;
+  const wrap = document.createElement("span");
+  wrap.className = "data-load-error";
+  wrap.setAttribute("role", "alert");
+  wrap.appendChild(document.createTextNode("Gagal memuat. Periksa koneksi. "));
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "data-load-retry";
+  btn.textContent = "Coba lagi";
+  btn.style.cssText = "display:inline-flex;align-items:center;justify-content:center;min-height:32px;padding:4px 10px;margin:2px 4px;border:1px solid currentColor;border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:13px;font-weight:600;line-height:1.4;cursor:pointer;vertical-align:middle;";
+  btn.addEventListener("click", function (e) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (btn.disabled) return;
+    btn.disabled = true;
+    el.textContent = "Memuat…";
+    retry();
+  });
+  btn.addEventListener("keydown", function (e) { e.stopPropagation(); });
+  wrap.appendChild(btn);
+  el.replaceChildren(wrap);
+}
+
 const S = window.SITE || {}, R = S.root || "";
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const fmt = n => Number(n || 0).toLocaleString("id-ID");
 const cache = new Map();
 function get(u) {
-  if (!cache.has(u)) cache.set(u, fetch(R + u + "?v=" + encodeURIComponent(S.v || ""), {cache: "no-cache"}).then(r => {
-    if (!r.ok) throw new Error(u + " (" + r.status + ")");
-    return r.json();
-  }).catch(e => { cache.delete(u); throw e; }));
+  if (!cache.has(u)) {
+    const p = fetchJSONRetry(R + u + "?v=" + encodeURIComponent(S.v || ""), {cache: "no-cache"}).catch(e => { if (cache.get(u) === p) cache.delete(u); throw e; });
+    cache.set(u, p);
+  }
   return cache.get(u);
 }
 
@@ -105,7 +158,7 @@ async function loadJJ(id) {
   const b = books.find(x => String(x[0]) === String(id));
   if (!b) return null;
   let d = {};
-  try { d = (await get("data/detail/" + String(b[14]).padStart(4, "0") + ".json"))[id] || {}; } catch (e) {}
+  d = (await get("data/detail/" + String(b[14]).padStart(4, "0") + ".json"))[id] || {};
   const author = d.a || (authors[b[3]] ? (authors[b[3]][5] || authors[b[3]][1]) : "");
   const titleId = b[2] && !/[\u3400-\u9fff]/.test(b[2]) ? b[2] : "";
   return {id, titleId, titleZh: b[1] || "", author, synId: d.i || "", synZh: d.z || ""};
@@ -115,7 +168,10 @@ const synCache = new Map();
 async function snippet(i) {
   const shard = Math.floor(i / 400);
   const key = String(shard).padStart(2, "0");
-  if (!synCache.has(key)) synCache.set(key, get("data/cek52/syn/" + key + ".json"));
+  if (!synCache.has(key)) {
+    const p = get("data/cek52/syn/" + key + ".json").catch(e => { if (synCache.get(key) === p) synCache.delete(key); throw e; });
+    synCache.set(key, p);
+  }
   const data = await synCache.get(key);
   return (data.t && data.t[i - data.s]) || "";
 }
@@ -303,8 +359,7 @@ async function run() {
     out.innerHTML = source + verdictHTML(res.level) + (res.level !== 'none' && res.cards.length ? '<div class="cek-list">' + res.cards.map(cardHTML).join("") + '</div>' : "");
     out.dataset.level = res.level;
   } catch (e) {
-    console.error(e);
-    status.textContent = "Pencarian gagal. Coba muat ulang halaman.";
+    showLoadError(status, run);
   }
 }
 
@@ -326,7 +381,9 @@ $("cek-clear").addEventListener("click", clearAll);
     $("cek-text").value = "https://www.jjwxc.net/onebook.php?novelid=" + jj;
     await run();
   } else {
-    loadIndex().catch(() => {});
+    loadIndex().catch(() => showLoadError($("cek-status"), () => {
+      loadIndex().then(() => { $("cek-status").textContent = ""; }).catch(() => showLoadError($("cek-status"), run));
+    }));
   }
   document.body.dataset.ready = "1";
 })();

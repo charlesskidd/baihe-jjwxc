@@ -1,5 +1,58 @@
 (function(){
 "use strict";
+async function fetchJSONRetry(url, options) {
+  const delays = [1000, 3000];
+  let status = 0;
+  for (let attempt = 0; attempt <= delays.length; attempt++) {
+    const controller = new AbortController();
+    let timer;
+    status = 0;
+    try {
+      const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => { controller.abort(); reject(new Error("timeout")); }, 20000);
+      });
+      const load = (async () => {
+        const r = await fetch(url, Object.assign({}, options || {}, { signal: controller.signal }));
+        status = r.status;
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        return await r.json();
+      })();
+      return await Promise.race([load, timeout]);
+    } catch (err) {
+      if (status === 404 || attempt === delays.length) break;
+    } finally {
+      clearTimeout(timer);
+    }
+    await new Promise(resolve => setTimeout(resolve, delays[attempt]));
+  }
+  const error = new Error("Gagal memuat. Periksa koneksi.");
+  error.status = status;
+  throw error;
+}
+function showLoadError(el, retry) {
+  if (!el) return;
+  const wrap = document.createElement("span");
+  wrap.className = "data-load-error";
+  wrap.setAttribute("role", "alert");
+  wrap.appendChild(document.createTextNode("Gagal memuat. Periksa koneksi. "));
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "data-load-retry";
+  btn.textContent = "Coba lagi";
+  btn.style.cssText = "display:inline-flex;align-items:center;justify-content:center;min-height:32px;padding:4px 10px;margin:2px 4px;border:1px solid currentColor;border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:13px;font-weight:600;line-height:1.4;cursor:pointer;vertical-align:middle;";
+  btn.addEventListener("click", function (e) {
+    e.preventDefault();
+    e.stopPropagation();
+    if (btn.disabled) return;
+    btn.disabled = true;
+    el.textContent = "Memuat…";
+    retry();
+  });
+  btn.addEventListener("keydown", function (e) { e.stopPropagation(); });
+  wrap.appendChild(btn);
+  el.replaceChildren(wrap);
+}
+
 const S=window.SITE||{},R=S.root||"";
 const $=id=>document.getElementById(id);
 const fmt=n=>Number(n||0).toLocaleString("id-ID");
@@ -7,14 +60,17 @@ const norm=s=>String(s==null?"":s).normalize("NFKC").toLowerCase().trim();
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const cache=new Map();
 function get(u){
- if(!cache.has(u)) cache.set(u,fetch(R+u+"?v="+encodeURIComponent(S.v||""),{cache:"no-cache"}).then(r=>{if(!r.ok)throw new Error(u+" ("+r.status+")");return r.json();}).catch(e=>{cache.delete(u);throw e;}));
+ if(!cache.has(u)){
+  const p=fetchJSONRetry(R+u+"?v="+encodeURIComponent(S.v||""),{cache:"no-cache"}).catch(e=>{if(cache.get(u)===p)cache.delete(u);throw e;});
+  cache.set(u,p);
+ }
  return cache.get(u);
 }
 async function loadFiles(files){
- const out=new Array(files.length);let next=0,done=0;
+ const out=new Array(files.length);let next=0,done=0,failed=false;
  await Promise.all(Array.from({length:Math.min(6,files.length)},async()=>{
-  while(next<files.length){const i=next++;out[i]=await get(files[i]);done++;
-   if($("info"))$("info").textContent="Memuat koleksi… "+done+"/"+files.length;}
+  while(!failed&&next<files.length){const i=next++;try{out[i]=await get(files[i]);}catch(e){failed=true;throw e;}done++;
+   if(!failed&&$("info"))$("info").textContent="Memuat koleksi… "+done+"/"+files.length;}
  }));
  return out.flat();
 }
@@ -149,9 +205,16 @@ async function showCompare(){
  if(!cmpDialog.open)cmpDialog.showModal();
  $("compare-close").onclick=()=>cmpDialog.close();
  await Promise.all(pair.map(async(c,i)=>{
-  let txt="Sinopsis tidak tersedia.";
-  try{const d=(await get("data/detail/"+String(c.b[14]).padStart(4,"0")+".json"))[c.b[0]]||{};txt=d.i||(d.z?"Sinopsis sedang diterjemahkan":txt);}catch(e){txt="Sinopsis gagal dimuat.";}
-  if(seq===compareSequence)$("compare-syn-"+i).textContent=txt;
+  const target=$("compare-syn-"+i);
+  async function loadCompareSyn(){
+   let txt="Sinopsis tidak tersedia.";
+   try{
+    const d=(await get("data/detail/"+String(c.b[14]).padStart(4,"0")+".json"))[c.b[0]]||{};
+    txt=d.i||(d.z?"Sinopsis sedang diterjemahkan":txt);
+    if(seq===compareSequence&&target)target.textContent=txt;
+   }catch(e){if(seq===compareSequence&&target)showLoadError(target,loadCompareSyn);}
+  }
+  await loadCompareSyn();
  }));
 }
 cmpDialog.addEventListener("click",e=>{if(e.target===cmpDialog)cmpDialog.close();});
@@ -240,7 +303,7 @@ function synopsisHTML(d,b,failed=false){
  if(tr){
   return '<div class="syn">'+tr.replace(/\r/g,"").split(/\n+/).filter(x=>x.trim()).map(x=>'<p>'+esc(x)+'</p>').join("")+'</div>';
  }
- if(failed)return '<div class="syn"><p>Sinopsis gagal dimuat. Coba lagi.</p></div>';
+ if(failed)return '<div class="syn" data-detail-load-error></div>';
  if(d.z&&!d.m){
   return '<div class="syn syn-pending"><div class="tags">'+b[7].map(t=>'<span class="badge">'+esc(tagLabel(t))+'</span>').join("")+'</div><p>Sinopsis sedang diterjemahkan</p></div>';
  }
@@ -290,6 +353,8 @@ async function openDetail(id,isRandom=false,record=null){
  synopsisHTML(d,b,failed)+
  (d.z?'<details class="translated"><summary>Baca sinopsis asli</summary><div class="syn" lang="zh">'+esc(d.z)+'</div></details>':'')+
  '</div>'+two(link(b),"detail-actions dm-actions");
+ const loadError=body.querySelector("[data-detail-load-error]");
+ if(loadError)showLoadError(loadError,()=>openDetail(id,isRandom,record));
  body.querySelector(".dm-scroll").scrollTop=0;
 }
 document.addEventListener("click",e=>{const el=e.target.closest("[data-open]");if(el)openDetail(el.dataset.open);});
@@ -303,6 +368,7 @@ function inRange(v,spec){
  const [a,b]=spec.split("-");
  return (!a||v>=+a)&&(!b||v<=+b);
 }
+let catalogStarted=false;
 async function catalog(books){
  if(S.mode==="authors"){
   const params=new URLSearchParams(location.search);
@@ -313,6 +379,7 @@ async function catalog(books){
   for(let i=0;i<String(a[0]).length;i++){h^=String(a[0]).charCodeAt(i);h=Math.imul(h,16777619)>>>0;}
   const shard=String((h>>>0)%64).padStart(2,"0");
   let data=(await get("data/compare/"+shard+".json"))[String(a[0])]||{both:[],only52:[]};
+ catalogStarted=true;
   const current=new Map(books.map(b=>[String(b[0]),b]));
   {
    const both=[],only52=[...data.only52];
@@ -387,6 +454,7 @@ async function catalog(books){
   document.body.dataset.ready="1";
   return;
  }
+ catalogStarted=true;
  const params=new URLSearchParams(location.search);
  const fields={vip:"f-vip",chap:"f-chap",words:"f-words",pages:"f-pages",status:"f-status",genre:"f-genre",sort:"f-sort",source:"f-source",match:"f-match"};
  const counts=new Map();
@@ -766,8 +834,7 @@ async function authorList(){
    box.innerHTML='<ol class="author-directory">'+rows+'</ol><div class="s52-search-compare"><section><h2 class="s52-heading">'+fmt(books.length)+' novel di JJWXC <small class="s52-count">· 52shuku: '+fmt(searchCount)+'</small></h2><div id="s52-grid" class="grid">'+books.map((b,i)=>card(b,i+1)).join("")+'</div></section>'+search52+'</div>';
   }catch(e){
    if(seq!==sequence)return;
-   if(parsed.url||!result.hidden){showResult(true);result.innerHTML='<div class="s52-card">Data 52shuku belum dapat dimuat. Silakan coba lagi.</div>';}
-   console.error(e);
+   if(parsed.url||!result.hidden){showResult(true);const box=document.createElement("div");box.className="s52-card";result.replaceChildren(box);showLoadError(box,()=>lookup(parsed,seq));}
   }
  }
  function draw(scroll=false){
@@ -806,7 +873,7 @@ async function authorList(){
  $("author-more").onclick=e=>{const b=e.target.closest("[data-ap]");if(b&&!b.disabled){page+=+b.dataset.ap;draw(true);}};
  draw();document.body.dataset.ready="1";
 }
-(async()=>{
+const openInitialNovel=async()=>{
  const id=new URLSearchParams(location.search).get("id");
  if(!id)return;
  try{
@@ -821,8 +888,13 @@ async function authorList(){
   $("dlg").addEventListener("close",()=>{
    const u=new URL(location.href);u.searchParams.delete("id");history.replaceState(null,"",u.pathname+u.search+u.hash);
   },{once:true});
- }catch(e){notify("Gagal membuka novel. Coba muat ulang halaman.");}
-})();
+ }catch(e){
+   let el=$("initial-novel-load-error");
+   if(!el){el=document.createElement("p");el.id="initial-novel-load-error";(document.querySelector("main")||document.body).prepend(el);}
+   showLoadError(el,()=>{el.remove();openInitialNovel();});
+  }
+};
+openInitialNovel();
 
 // JJWXC URL and novel ID search.
 function parseJJ(value){
@@ -957,8 +1029,8 @@ async function jjShow(id){
     (S.mode==="genres"?'<h2>Novel serupa</h2><div class="grid jj-similar">'+similar.map((b,i)=>card(b,i+1)).join("")+'</div>':"");
   }
  }catch(e){
-  panel.innerHTML=back+'<p class="empty">Gagal memuat novel JJWXC. Muat ulang halaman untuk mencoba lagi.</p>';
-  console.error(e);
+  panel.innerHTML=back+'<p class="empty"></p>';
+  showLoadError(panel.querySelector(".empty"),()=>{panel.remove();jjShow(id);});
  }
  document.body.dataset.ready="1";
 }
@@ -967,11 +1039,13 @@ const jjInitial=(()=>{
  return parseJJ(p.get("jj")||"")||parseJJ(p.get("q")||"");
 })();
 
-(async()=>{
+let homeShuffleInitialized=false; const initPage=async()=>{
  try{
+  document.querySelectorAll(".author-source-summary").forEach(x=>x.remove());
+  if($("info")&&$("info").textContent!=="Memuat novel…")$("info").textContent="Memuat novel…";
   if(jjInitial&&S.mode!=="cek52"){await jjShow(jjInitial);return;}
   if(S.mode==="home"){
-   initFilteredShuffle();
+   if(!homeShuffleInitialized){initFilteredShuffle();homeShuffleInitialized=true;}
    A=S.authors;T=S.tags;G=S.shelves;
    $("grid").innerHTML='<p class="empty" role="status">Memuat novel…</p>';
    $("home-shuffle").onclick=async()=>{
@@ -982,10 +1056,16 @@ const jjInitial=(()=>{
      const all=await loadFiles(M.chunks);
      T=maps[1];A=maps[2];G=M.shelves;
      randomOpen(all);
-    }catch(e){notify("Gagal memuat koleksi. Coba lagi.");}
+    }catch(e){
+     let el=$("home-shuffle-load-error");
+     if(!el){el=document.createElement("p");el.id="home-shuffle-load-error";btn.parentNode.insertBefore(el,btn.nextSibling);}
+     el.hidden=false;
+     showLoadError(el,()=>{el.hidden=true;btn.disabled=false;btn.click();});
+    }
     finally{btn.disabled=false;btn.textContent="🎲 Kocok Sampul";}
    };
    let selected=S.books;
+   let homeFailed=false;
    try{
     const counts=S.homeCounts||[];
     if(!counts.length)throw new Error("Koleksi beranda kosong");
@@ -1016,11 +1096,17 @@ const jjInitial=(()=>{
     }
     if(selected.length<count)throw new Error("Koleksi beranda tidak lengkap");
    }catch(e){
+    homeFailed=true;
     selected=shuffleFallback(S.books.filter(b=>pageCount(b)>=50));
     for(const [k,v] of Object.entries(S.authors))A[k]=v;
     for(const [k,v] of Object.entries(S.tags))T[k]=v;
    }
    $("grid").innerHTML=selected.map((b,i)=>card(b,i+1)).join("");
+   let homeError=$("home-load-error");
+   if(homeFailed){
+    if(!homeError){homeError=document.createElement("p");homeError.id="home-load-error";$("grid").before(homeError);}
+    showLoadError(homeError,()=>{homeError.remove();initPage();});
+   }else if(homeError)homeError.remove();
    document.body.dataset.ready="1";
    return;
   }
@@ -1065,7 +1151,7 @@ const jjInitial=(()=>{
       try{const packed=await get("assets/s52sim/"+first+".json");data=packed.items;shelfNames=packed.shelves;}
       catch(e){
        // A nonexistent shard is only an unmatched lookup.
-       if(!String(e.message||e).includes("404"))throw e;
+       if(e.status!==404)throw e;
       }
      }
      if(token!==seq)return;
@@ -1104,8 +1190,8 @@ const jjInitial=(()=>{
     }catch(e){
      if(token!==seq)return;
      hideDirectory();result.hidden=false;
-     result.innerHTML='<p class="empty">Novel serupa gagal dimuat. Coba lagi.</p>';
-     console.error(e);
+     result.innerHTML='<p class="empty"></p>';
+     showLoadError(result.querySelector(".empty"),()=>similar(parsed,token));
     }
    }
    function search(immediate){
@@ -1156,11 +1242,18 @@ const jjInitial=(()=>{
   M=maps[0];T=maps[1];A=maps[2];G=M.shelves;
   await catalog(await loadFiles(S.mode==="shelf"?G[S.shelf].files:M.chunks));
  }catch(e){
-  const el=$("info")||$("grid")||$("author-info");
-  if(el)el.textContent="Gagal memuat data. Muat ulang halaman untuk mencoba lagi. ("+e.message+")";
-  console.error(e);
+  let el=$("info")||$("grid")||$("author-info");
+ if(S.mode==="authors"){
+  if(new URLSearchParams(location.search).get("a")){
+   el=$("author-page-load-error");
+   if(!el){el=document.createElement("p");el.id="author-page-load-error";($("author-lead")||document.querySelector("main")).after(el);}
+  }else el=$("author-info");
  }
-})();
+ if(!el){el=document.createElement("p");(document.querySelector("main")||document.body).prepend(el);}
+ showLoadError(el,()=>catalogStarted?location.reload():initPage());
+ }
+};
+initPage();
 const KSP_ANIMATIONS=[["classic","Klasik"],["slot","Rol Slot"],["shelf","Tarik Rak"],["gacha","Gacha"]];
 const KSP_ANIM_KEY="baihe-jjwxc-ksp-animation";
 
@@ -1434,8 +1527,8 @@ function initFilteredShuffle(){
    return data;
   })().catch(()=>{
    loading=null;
-   el("count").textContent="Gagal memuat koleksi. Coba lagi.";
-   el("retry").hidden=false;
+   showLoadError(el("count"),()=>ensure());
+   el("retry").hidden=true;
    return null;
   });
   return loading;
@@ -1669,14 +1762,16 @@ function initFilteredShuffle(){
    el("result").scrollIntoView({behavior,block:"nearest"});
    el("result-title").focus({preventScroll:true});
   }
-  let text="",d={};
+  async function loadResultSynopsis(){
+  let text="",d={},loadFailed=false;
   try{
    d=(await get("data/detail/"+String(b[14]).padStart(4,"0")+".json"))[b[0]]||{};
    text=d.i?excerpt(d.i):d.z?"Sinopsis sedang diterjemahkan":d.m?"Penulis tidak mencantumkan sinopsis di JJWXC.":"Sinopsis belum tersedia.";
-  }catch(e){text="Sinopsis gagal dimuat. Ketuk judul untuk membuka detail dan mencoba lagi.";}
+  }catch(e){loadFailed=true;}
   if(seq===resultSeq&&el("synopsis")){
    const syn=el("synopsis");
    syn.textContent=text;
+   if(loadFailed){showLoadError(syn,loadResultSynopsis);return;}
    if(typeof d!=="undefined"&&d&&d.i&&String(d.i).replace(/\s+/g," ").trim().length>320){
     let expanded=false;
     const show=()=>{
@@ -1691,6 +1786,8 @@ function initFilteredShuffle(){
     show();
    }
   }
+  }
+  await loadResultSynopsis();
  }
 
  function reset(){
